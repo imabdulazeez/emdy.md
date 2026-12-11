@@ -15,8 +15,8 @@ test("reload keeps a new document and route, and an unknown route falls back to 
   await page
     .getByRole("button", { name: "Document title: Untitled. Click to rename", exact: true })
     .click();
-  await page.getByRole("textbox", { name: "Document title", exact: true }).fill("Reload draft");
-  await page.getByRole("textbox", { name: "Document title", exact: true }).press("Enter");
+  await page.getByRole("combobox", { name: "Document title", exact: true }).fill("Reload draft");
+  await page.getByRole("combobox", { name: "Document title", exact: true }).press("Enter");
   const editor = page.getByRole("textbox", { name: "Markdown editor", exact: true });
   await editor.fill("This draft is persisted before reload.");
   await expect(page).toHaveURL(/\/#\/d\/reload-draft-[a-z0-9]{6}$/);

@@ -12,7 +12,7 @@ test("document titles, ids, and headings never leave the address bar", async ({
   await page
     .getByRole("button", { name: "Document title: Untitled. Click to rename", exact: true })
     .click();
-  const titleField = page.getByRole("textbox", { name: "Document title", exact: true });
+  const titleField = page.getByRole("combobox", { name: "Document title", exact: true });
   await titleField.fill("Confidential Merger Memo");
   await titleField.press("Enter");
 

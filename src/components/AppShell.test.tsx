@@ -150,7 +150,7 @@ describe("AppShell", () => {
     expect(await screen.findByRole("textbox", { name: "Markdown editor" })).toBeInTheDocument();
     expect(screen.queryByTestId("empty-library")).toBeNull();
     expect(documentLocation()).toBe(`/#/d/untitled-${activeDocumentId()}`);
-    expect(screen.queryByRole("textbox", { name: "Document title" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Document title" })).toBeNull();
     await waitFor(() =>
       expect(screen.getByRole("textbox", { name: "Markdown editor" })).toHaveFocus(),
     );
