@@ -6,6 +6,7 @@ import { isEditable, layoutMode } from "~/state/layout";
 import { readingLine } from "~/state/navigation";
 import { outline } from "~/state/stats";
 import { anchorViewportLine } from "~/state/viewport";
+import Backlinks from "./Backlinks";
 import ScrollRail from "./ScrollRail";
 import "./outline.css";
 
@@ -43,44 +44,47 @@ export default function Outline() {
 
   return (
     <aside aria-label="Contents" class="outline-gutter">
-      <nav aria-label="Outline" class="outline-gutter-list" ref={(el) => (list = el)}>
-        <Show
-          when={outline().length > 0}
-          fallback={
-            <p class="px-2 text-[12px] leading-relaxed text-text-faint">
-              Headings will appear here as you write.
-            </p>
-          }
-        >
-          <ul
-            class="outline-entries"
-            style={{ "--outline-number-width": `${outlineNumberWidth(rows())}ch` }}
+      <div class="outline-gutter-scroll">
+        <nav aria-label="Outline" class="outline-gutter-list" ref={(el) => (list = el)}>
+          <Show
+            when={outline().length > 0}
+            fallback={
+              <p class="px-2 text-[12px] leading-relaxed text-text-faint">
+                Headings will appear here as you write.
+              </p>
+            }
           >
-            <For each={rows()}>
-              {(entry, index) => (
-                <li data-section-start={entry.sectionStart ? "" : undefined}>
-                  <button
-                    type="button"
-                    class="outline-entry"
-                    style={{ "--outline-depth": entry.level - 1 }}
-                    aria-current={activeIndex() === index() ? "location" : undefined}
-                    aria-label={entry.text || "Untitled heading"}
-                    title={entry.text}
-                    ref={(el) => (entries[index()] = el)}
-                    onClick={() => jumpTo(entry.line)}
-                  >
-                    <Show when={entry.number}>
-                      <span class="outline-entry-number">{entry.number}</span>
-                    </Show>
-                    <span class="outline-entry-text">{entry.label || "Untitled heading"}</span>
-                  </button>
-                </li>
-              )}
-            </For>
-          </ul>
-        </Show>
-      </nav>
-      <ScrollRail target={() => list} />
+            <ul
+              class="outline-entries"
+              style={{ "--outline-number-width": `${outlineNumberWidth(rows())}ch` }}
+            >
+              <For each={rows()}>
+                {(entry, index) => (
+                  <li data-section-start={entry.sectionStart ? "" : undefined}>
+                    <button
+                      type="button"
+                      class="outline-entry"
+                      style={{ "--outline-depth": entry.level - 1 }}
+                      aria-current={activeIndex() === index() ? "location" : undefined}
+                      aria-label={entry.text || "Untitled heading"}
+                      title={entry.text}
+                      ref={(el) => (entries[index()] = el)}
+                      onClick={() => jumpTo(entry.line)}
+                    >
+                      <Show when={entry.number}>
+                        <span class="outline-entry-number">{entry.number}</span>
+                      </Show>
+                      <span class="outline-entry-text">{entry.label || "Untitled heading"}</span>
+                    </button>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </Show>
+        </nav>
+        <ScrollRail target={() => list} />
+      </div>
+      <Backlinks />
     </aside>
   );
 }
