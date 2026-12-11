@@ -56,6 +56,7 @@ import SettingsPage from "./SettingsPage";
 import ShortcutsPanel from "./ShortcutsPanel";
 import TitleBar from "./TitleBar";
 import StorageError from "./StorageError";
+import UndoDeleteToast from "./UndoDeleteToast";
 import { SidebarInset, SidebarProvider } from "./ui/sidebar";
 
 function Workspace() {
@@ -241,6 +242,7 @@ export default function AppShell() {
         </div>
       </SidebarInset>
       <ShortcutsPanel />
+      <UndoDeleteToast />
     </SidebarProvider>
   );
 }

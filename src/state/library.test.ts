@@ -28,6 +28,10 @@ import {
   importLibraryText,
   importStatus,
   libraryStatus,
+  purgeTrash,
+  restoreDocument,
+  trashDocument,
+  trashedDocuments,
   librarySaveError,
   retryLibrarySave,
   refreshLibrary,
@@ -37,7 +41,15 @@ import {
   useLibraryDirectory,
   type TrackingWindow,
 } from "./library";
-import { lastDocumentId, resetWorkspaceState } from "./workspace";
+import {
+  documentPosition,
+  isPinned,
+  lastDocumentId,
+  pinDocument,
+  resetWorkspaceState,
+  savePosition,
+} from "./workspace";
+import { TRASH_DIRECTORY, TRASH_FILE } from "~/lib/storage/trash";
 import { hashText } from "~/lib/storage/hash";
 import { clearJournal, readJournal, writeJournal } from "~/lib/storage/journal";
 
@@ -832,5 +844,115 @@ describe("automatic titles on disk", () => {
     await flushLibrary();
     expect(findDocument("welcom")?.title).toBe("Welcome to emdy");
     expect(browser.files()["Welcome to emdy.md"]).toBe("# Rewritten in another tab");
+  });
+});
+
+describe("library trash", () => {
+  const trashFiles = (directory: MemoryDirectory) =>
+    directory.childDirectory(CATALOG_DIRECTORY)?.childDirectory(TRASH_DIRECTORY)?.files() ?? {};
+
+  it("moves a deleted document to the trash and undoes it with the same id, content, pin, and cursor", async () => {
+    const browser = await storage();
+    await startLibrary();
+    flush();
+    track(trackingWindow());
+    flush();
+    flush(() => {
+      pinDocument("weekly");
+      savePosition("weekly", { anchor: 4, head: 4, line: 2 });
+    });
+    const text = findDocument("weekly")!.text;
+    let removed: ReturnType<typeof trashDocument> = null;
+    flush(() => (removed = trashDocument("weekly")));
+    expect(removed).toMatchObject({ id: "weekly", title: "Weekly sync — product" });
+    await flushLibrary();
+    expect(findDocument("weekly")).toBeUndefined();
+    expect(browser.files()["Weekly sync — product.md"]).toBeUndefined();
+    expect(trashFiles(browser)["weekly.md"]).toBe(text);
+    expect(trashedDocuments().map((item) => [item.id, item.pinned])).toEqual([["weekly", true]]);
+    expect(isPinned("weekly")).toBe(true);
+    expect(documentPosition("weekly")).toEqual({ anchor: 4, head: 4, line: 2 });
+
+    expect(await restoreDocument("weekly")).toBe("weekly");
+    expect(findDocument("weekly")?.text).toBe(text);
+    expect(browser.files()["Weekly sync — product.md"]).toBe(text);
+    expect(trashedDocuments()).toEqual([]);
+    expect(trashFiles(browser)["weekly.md"]).toBeUndefined();
+    expect(isPinned("weekly")).toBe(true);
+    expect(documentPosition("weekly")).toEqual({ anchor: 4, head: 4, line: 2 });
+  });
+
+  it("trashes the editor's unpublished text rather than the last saved copy", async () => {
+    const browser = await storage();
+    await startLibrary();
+    flush();
+    track(trackingWindow());
+    flush();
+    registerEditorApi({
+      flush: () => saveDocumentText("welcom", "# Welcome to emdy\n\ntyped last"),
+    } as never);
+    flush(() => trashDocument("welcom"));
+    await flushLibrary();
+    expect(trashFiles(browser)["welcom.md"]).toBe("# Welcome to emdy\n\ntyped last");
+    expect(browser.files()["Welcome to emdy.md"]).toBeUndefined();
+  });
+
+  it("keeps a trashed document's workspace state across a restart until it is purged", async () => {
+    await storage();
+    await startLibrary();
+    flush();
+    track(trackingWindow());
+    flush();
+    flush(() => {
+      pinDocument("readng");
+      savePosition("readng", { anchor: 1, head: 1, line: 0 });
+    });
+    flush(() => trashDocument("readng"));
+    await flushLibrary();
+    await startLibrary();
+    flush();
+    expect(trashedDocuments().map((item) => item.id)).toEqual(["readng"]);
+    expect(documentPosition("readng")).toBeDefined();
+    expect(isPinned("readng")).toBe(true);
+
+    expect(await purgeTrash(["readng"])).toEqual(["readng"]);
+    expect(trashedDocuments()).toEqual([]);
+    expect(documentPosition("readng")).toBeUndefined();
+    expect(isPinned("readng")).toBe(false);
+    expect(await restoreDocument("readng")).toBeNull();
+  });
+
+  it("empties the trash", async () => {
+    const browser = await storage();
+    await startLibrary();
+    flush();
+    track(trackingWindow());
+    flush();
+    flush(() => {
+      trashDocument("readng");
+      trashDocument("ideas0");
+    });
+    await flushLibrary();
+    expect(trashedDocuments()).toHaveLength(2);
+    expect((await purgeTrash()).sort()).toEqual(["ideas0", "readng"]);
+    expect(Object.keys(trashFiles(browser))).toEqual([TRASH_FILE]);
+  });
+
+  it("leaves the trash out of exports", async () => {
+    await storage();
+    await startLibrary();
+    flush();
+    track(trackingWindow());
+    flush();
+    flush(() => trashDocument("ideas0"));
+    await flushLibrary();
+    const archive = parseArchive((await exportLibrary()).text)!;
+    expect(archive.documents.map((doc) => doc.id)).not.toContain("ideas0");
+    expect(trashDocument("absent")).toBeNull();
+  });
+
+  it("ignores trash actions before the library is ready", async () => {
+    expect(await restoreDocument("welcom")).toBeNull();
+    expect(await purgeTrash()).toEqual([]);
   });
 });

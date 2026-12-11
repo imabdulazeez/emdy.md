@@ -7,7 +7,6 @@ import { COLLAPSE_FALLBACK_MS, COLLAPSE_MS, REDUCED_MOTION_QUERY } from "~/lib/m
 import {
   activeDocumentId,
   addDocuments,
-  deleteDocument,
   docText,
   documents,
   loadDocuments,
@@ -28,6 +27,7 @@ import { DESKTOP_BRIDGE_KEY, type DesktopPlatform } from "~/lib/desktop/bridge";
 import { createMemoryBridge, type MemoryBridge } from "~/lib/desktop/memory-bridge";
 import { resetThemeState } from "~/state/theme";
 import { resetNavigationState, view } from "~/state/navigation";
+import { deletedNotice, moveToTrash, resetTrashState } from "~/state/trash";
 import {
   requestSearch,
   resetUiState,
@@ -50,9 +50,9 @@ import { ariaKeyShortcuts, isMacPlatform, shortcutTitle } from "~/lib/shortcuts"
 import AppSidebar from "./AppSidebar";
 import { SidebarProvider, SidebarTrigger } from "./ui/sidebar";
 
-vi.mock("~/state/document", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("~/state/document")>();
-  return { ...actual, deleteDocument: vi.fn(actual.deleteDocument) };
+vi.mock("~/state/trash", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("~/state/trash")>();
+  return { ...actual, moveToTrash: vi.fn(actual.moveToTrash) };
 });
 
 vi.mock("~/lib/document-icon", async (importOriginal) => {
@@ -83,6 +83,7 @@ afterEach(() => {
   resetWorkspaceState();
   resetDocumentState(TEST_DOCUMENTS);
   resetEditorApiState();
+  resetTrashState();
 });
 
 function mount() {
@@ -912,7 +913,7 @@ describe("AppSidebar deletion motion", () => {
         } as unknown as Animation;
       },
     });
-    vi.mocked(deleteDocument).mockClear();
+    vi.mocked(moveToTrash).mockClear();
   });
 
   afterEach(() => {
@@ -949,14 +950,14 @@ describe("AppSidebar deletion motion", () => {
     expect(row).toHaveAttribute("data-removing");
     expect(row).toHaveAttribute("inert");
     expect(animations.map((animation) => animation.element)).toEqual([row]);
-    expect(deleteDocument).not.toHaveBeenCalled();
+    expect(moveToTrash).not.toHaveBeenCalled();
     expect(documents().some((doc) => doc.id === first.id)).toBe(true);
     expect(activeDocumentId()).toBe(first.id);
     expect(screen.getByRole("button", { name: second.title })).toHaveFocus();
 
     animations[0].finish();
     await vi.waitFor(() => expect(row).not.toBeInTheDocument());
-    expect(deleteDocument).toHaveBeenCalledExactlyOnceWith(first.id);
+    expect(moveToTrash).toHaveBeenCalledExactlyOnceWith(first.id);
     expect(documents().some((doc) => doc.id === first.id)).toBe(false);
     expect(documentNames()).toEqual(TEST_DOCUMENTS.slice(1).map((doc) => doc.title));
     expect(activeDocumentId()).toBe(second.id);
@@ -977,9 +978,9 @@ describe("AppSidebar deletion motion", () => {
     expect(animations).toHaveLength(1);
 
     animations[0].finish();
-    await vi.waitFor(() => expect(deleteDocument).toHaveBeenCalled());
+    await vi.waitFor(() => expect(moveToTrash).toHaveBeenCalled());
     await Promise.resolve();
-    expect(deleteDocument).toHaveBeenCalledOnce();
+    expect(moveToTrash).toHaveBeenCalledOnce();
     expect(documents()).toHaveLength(TEST_DOCUMENTS.length - 1);
   });
 
@@ -994,9 +995,9 @@ describe("AppSidebar deletion motion", () => {
     expect(rowOf(prompt(target.title))).toHaveAttribute("data-removing");
 
     await vi.advanceTimersByTimeAsync(COLLAPSE_MS + COLLAPSE_FALLBACK_MS - 1);
-    expect(deleteDocument).not.toHaveBeenCalled();
+    expect(moveToTrash).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
-    expect(deleteDocument).toHaveBeenCalledExactlyOnceWith(target.id);
+    expect(moveToTrash).toHaveBeenCalledExactlyOnceWith(target.id);
     flush();
     expect(screen.queryByRole("group", { name: `Delete ${target.title}?` })).toBeNull();
     expect(screen.queryByRole("button", { name: target.title })).toBeNull();
@@ -1015,7 +1016,7 @@ describe("AppSidebar deletion motion", () => {
     const [, target, next] = TEST_DOCUMENTS;
     await confirmWithMouse(user, target.title);
     expect(animations).toHaveLength(0);
-    expect(deleteDocument).toHaveBeenCalledExactlyOnceWith(target.id);
+    expect(moveToTrash).toHaveBeenCalledExactlyOnceWith(target.id);
     expect(screen.queryByRole("group", { name: `Delete ${target.title}?` })).toBeNull();
     expect(screen.queryByRole("button", { name: target.title })).toBeNull();
     expect(screen.getByRole("button", { name: next.title })).toHaveFocus();
@@ -1028,12 +1029,12 @@ describe("AppSidebar deletion motion", () => {
     await confirmWithKeyboard(user, second.title);
     expect(screen.getByRole("button", { name: third.title })).toHaveFocus();
     animations[0].finish();
-    await vi.waitFor(() => expect(deleteDocument).toHaveBeenCalledWith(second.id));
+    await vi.waitFor(() => expect(moveToTrash).toHaveBeenCalledWith(second.id));
 
     await confirmWithKeyboard(user, last.title);
     expect(screen.getByRole("button", { name: third.title })).toHaveFocus();
     animations[1].finish();
-    await vi.waitFor(() => expect(deleteDocument).toHaveBeenCalledWith(last.id));
+    await vi.waitFor(() => expect(moveToTrash).toHaveBeenCalledWith(last.id));
     expect(screen.getByRole("button", { name: third.title })).toHaveFocus();
   });
 
@@ -1048,7 +1049,7 @@ describe("AppSidebar deletion motion", () => {
 
     // Both collapses end in the same tick; neither deletion may undo the other.
     for (const animation of animations) animation.finish();
-    await vi.waitFor(() => expect(deleteDocument).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(moveToTrash).toHaveBeenCalledTimes(2));
     expect(documents().map((doc) => doc.title)).toEqual(
       TEST_DOCUMENTS.slice(2).map((doc) => doc.title),
     );
@@ -1103,7 +1104,7 @@ describe("AppSidebar deletion motion", () => {
     flush(() => addDocuments([{ id: "ccc333", title: "Arrived", text: "", modified: daysAgo(1) }]));
 
     animations[0].finish();
-    await vi.waitFor(() => expect(deleteDocument).toHaveBeenCalledWith("bbb222"));
+    await vi.waitFor(() => expect(moveToTrash).toHaveBeenCalledWith("bbb222"));
     expect(namesInGroup("Yesterday")).toEqual(["Arrived"]);
     expect(screen.queryByRole("group", { name: "Delete Sleep on it?" })).toBeNull();
     expect(section).toBeInTheDocument();
@@ -1118,14 +1119,14 @@ describe("AppSidebar deletion motion", () => {
     await confirmWithMouse(user, second.title);
     await confirmWithMouse(user, third.title);
     unmount();
-    await vi.waitFor(() => expect(deleteDocument).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(moveToTrash).toHaveBeenCalledTimes(2));
     expect(documents().map((doc) => doc.id)).toEqual(
       TEST_DOCUMENTS.filter((doc) => doc !== second && doc !== third).map((doc) => doc.id),
     );
     for (const animation of animations) animation.finish();
     await Promise.resolve();
     await Promise.resolve();
-    expect(deleteDocument).toHaveBeenCalledTimes(2);
+    expect(moveToTrash).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -1218,14 +1219,15 @@ describe("AppSidebar pinning", () => {
     expect(namesInGroup("Pinned")).toEqual(["Renamed"]);
   });
 
-  it("drops the Pinned heading when its last document is deleted", async () => {
+  it("drops the Pinned heading when its last document is deleted but keeps the pin for undo", async () => {
     const user = userEvent.setup();
     flush(() => pinDocument("bbb222"));
     mount();
     await user.click(screen.getByRole("button", { name: "Delete Recent" }));
     await user.click(screen.getByRole("button", { name: "Delete" }));
-    expect(pinnedDocumentIds()).toEqual([]);
+    expect(pinnedDocumentIds()).toEqual(["bbb222"]);
     expect(groupNames()).toEqual(["Today", "Older"]);
+    expect(deletedNotice()).toEqual({ id: "bbb222", title: "Recent" });
   });
 
   it("leaves search results in match order regardless of pins", async () => {

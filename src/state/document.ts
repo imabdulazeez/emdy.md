@@ -154,10 +154,14 @@ function toRecords(records: readonly DocumentInput[]): DocumentRecord[] {
  * Replaces the whole document list, typically after the storage library has
  * loaded a folder. An empty list leaves the library empty with nothing open.
  */
-export function loadDocuments(records: readonly DocumentInput[]): DocumentRecord[] {
+export function loadDocuments(
+  records: readonly DocumentInput[],
+  retained: readonly string[] = [],
+): DocumentRecord[] {
   const list = toRecords(records);
-  retainPositions(list.map((doc) => doc.id));
-  retainPins(list.map((doc) => doc.id));
+  const kept = [...list.map((doc) => doc.id), ...retained];
+  retainPositions(kept);
+  retainPins(kept);
   setDocumentsSignal(list);
   activate(startingDocumentId(list));
   pruneSplit(list.map((doc) => doc.id));
@@ -298,28 +302,40 @@ export function closePane(id: string): boolean {
  * Removes a document. Deleting the active document opens its nearest neighbour;
  * deleting the last remaining document leaves the library empty.
  */
-export function deleteDocument(id: string): boolean {
+export function deleteDocument(id: string, options: RemoveOptions = {}): boolean {
+  return removeDocument(id, options) !== null;
+}
+
+export interface RemoveOptions {
+  keepWorkspace?: boolean;
+}
+
+export function removeDocument(id: string, options: RemoveOptions = {}): DocumentRecord | null {
   let index = -1;
+  let removed: DocumentRecord | null = null;
   let remaining: DocumentRecord[] = [];
   setDocumentsSignal((list) => {
     index = list.findIndex((doc) => doc.id === id);
     if (index === -1) return list;
+    removed = list[index];
     remaining = list.filter((doc) => doc.id !== id);
     return remaining;
   });
-  if (index === -1) return false;
-  forgetPosition(id);
-  unpinDocument(id);
+  if (index === -1) return null;
+  if (!options.keepWorkspace) {
+    forgetPosition(id);
+    unpinDocument(id);
+  }
   const split = peekSplitLayout();
   if (split && (split.other === id || latestActiveId === id)) setSplitLayout(null);
-  if (latestActiveId !== id) return true;
+  if (latestActiveId !== id) return removed;
   const next =
     split && split.other !== id
       ? split.other
       : (remaining[Math.min(index, remaining.length - 1)]?.id ?? "");
   setActive(next);
   if (next) rememberDocument(next);
-  return true;
+  return removed;
 }
 
 /** Test helper: replaces the whole library with the given documents. */

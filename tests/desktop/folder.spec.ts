@@ -214,3 +214,44 @@ test("editing a symlinked document writes through the link and keeps it", async 
     await rm(elsewhere, { recursive: true, force: true });
   }
 });
+
+test("deleting a document moves its file into the folder's trash, and Undo moves it back", async () => {
+  const { page } = await open();
+  await createDocument(page, "Disposable", "# Disposable\n\nKeep me around.");
+  await expect
+    .poll(() => readFolderFile(sandbox.folder, "Disposable.md"))
+    .toBe("# Disposable\n\nKeep me around.");
+  const id = /disposable-([a-z0-9]{6})/.exec(page.url())![1];
+  const url = page.url();
+  const trash = join(sandbox.folder, ".emdy", "trash");
+  const sidebar = page.getByRole("list", { name: "Documents", exact: true });
+
+  await sidebar.getByRole("button", { name: "Delete Disposable", exact: true }).click();
+  await page
+    .getByRole("group", { name: "Delete Disposable?", exact: true })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(sidebar.getByRole("button", { name: "Disposable", exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("undo-delete")).toContainText("Deleted “Disposable”");
+  await expect.poll(() => readFolderFile(sandbox.folder, "Disposable.md")).toBeNull();
+  await expect
+    .poll(() => readFolderFile(trash, `${id}.md`))
+    .toBe("# Disposable\n\nKeep me around.");
+  await expect.poll(() => readFolderFile(trash, "index.json")).toContain(`"id": "${id}"`);
+  expect((await readdir(sandbox.folder)).filter((name) => name.endsWith(".md"))).toEqual([]);
+
+  await page.getByTestId("undo-delete").getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(sidebar.getByRole("button", { name: "Disposable", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  expect(page.url()).toBe(url);
+  await expect
+    .poll(() => readFolderFile(sandbox.folder, "Disposable.md"))
+    .toBe("# Disposable\n\nKeep me around.");
+  await expect.poll(() => readFolderFile(trash, `${id}.md`)).toBeNull();
+  await expect.poll(() => readFolderFile(trash, "index.json")).not.toContain(`"id": "${id}"`);
+  await expect(page.getByRole("textbox", { name: "Markdown editor", exact: true })).toContainText(
+    "Keep me around.",
+  );
+});
