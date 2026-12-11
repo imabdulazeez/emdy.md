@@ -1,6 +1,7 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import type { LibraryLocation } from "../src/lib/desktop/bridge";
+import { writeAtomically, type AtomicWriteOptions } from "./atomic-write";
 
 export interface DesktopConfig {
   libraryFolder: string;
@@ -31,11 +32,13 @@ export async function readDesktopConfig(
   }
 }
 
-export async function writeDesktopConfig(file: string, config: DesktopConfig): Promise<void> {
+export async function writeDesktopConfig(
+  file: string,
+  config: DesktopConfig,
+  options: AtomicWriteOptions = {},
+): Promise<void> {
   await mkdir(dirname(file), { recursive: true });
-  const staged = `${file}.tmp`;
-  await writeFile(staged, `${JSON.stringify(config, null, 2)}\n`, "utf8");
-  await rename(staged, file);
+  await writeAtomically(file, `${JSON.stringify(config, null, 2)}\n`, options);
 }
 
 export function describeLocation(folder: string): LibraryLocation {

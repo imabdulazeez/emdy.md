@@ -1,21 +1,10 @@
-import { randomUUID } from "node:crypto";
-import {
-  mkdir,
-  readdir,
-  readFile,
-  realpath,
-  rename,
-  rm,
-  stat,
-  unlink,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, stat, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { FileInfo } from "../src/lib/storage/directory";
 import type { FolderFailure, FolderResult } from "../src/lib/desktop/bridge";
+import { errorCode, stagingName, writeStaged, writeTarget } from "./atomic-write";
 
 const MAX_SEGMENT_LENGTH = 255;
-const RETRY_IN_PLACE = new Set(["EPERM", "EACCES", "EBUSY"]);
 
 export interface FolderAccessOptions {
   root: () => string;
@@ -71,12 +60,6 @@ export class FolderFault extends Error {
   }
 }
 
-export function errorCode(error: unknown): string | undefined {
-  if (typeof error !== "object" || error === null) return undefined;
-  const code = (error as { code?: unknown }).code;
-  return typeof code === "string" ? code : undefined;
-}
-
 export function describeFailure(error: unknown, subject: string): FolderFailure {
   if (error instanceof FolderFault) return error.failure;
   switch (errorCode(error)) {
@@ -110,43 +93,6 @@ async function settle<T>(subject: string, task: () => Promise<T>): Promise<Folde
     return { ok: true, value: await task() };
   } catch (error) {
     return { ok: false, error: describeFailure(error, subject) };
-  }
-}
-
-export function stagingName(): string {
-  return `.emdy-write-${randomUUID()}.tmp`;
-}
-
-export async function writeTarget(path: string): Promise<{ path: string; mode?: number }> {
-  try {
-    const real = await realpath(path);
-    return { path: real, mode: (await stat(real)).mode & 0o777 };
-  } catch (error) {
-    if (errorCode(error) === "ENOENT") return { path };
-    throw error;
-  }
-}
-
-export async function writeStaged(
-  target: string,
-  staged: string,
-  text: string,
-  platform: NodeJS.Platform = process.platform,
-  mode?: number,
-): Promise<void> {
-  await writeFile(staged, text, mode === undefined ? "utf8" : { encoding: "utf8", mode });
-  try {
-    await rename(staged, target);
-  } catch (error) {
-    if (platform !== "win32" || !RETRY_IN_PLACE.has(errorCode(error) ?? "")) {
-      await rm(staged, { force: true });
-      throw error;
-    }
-    try {
-      await writeFile(target, text, "utf8");
-    } finally {
-      await rm(staged, { force: true });
-    }
   }
 }
 
@@ -235,7 +181,11 @@ export function createFolderAccess(options: FolderAccessOptions): FolderAccess {
         options.onWrite?.(segments(session, path), name as string);
         const real = await writeTarget(target);
         const staged = join(dirname(real.path), stagingName());
-        await writeStaged(real.path, staged, text, platform, real.mode);
+        await writeStaged(real.path, staged, text, {
+          platform,
+          mode: real.mode,
+          inPlaceFallback: true,
+        });
         if (options.onWritten) {
           const written = await stat(real.path).catch(() => null);
           if (written)
