@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { setImageResolver } from "./image-source";
 import { createRenderer } from "./renderer";
 
 const render = (source: string) => createRenderer().render(source);
@@ -35,8 +36,39 @@ describe("createRenderer", () => {
     expect(html).toContain('<a href="docs/a.md">rel</a>');
   });
 
-  it("renders images", () => {
-    expect(render("![alt text](/logo.svg)")).toContain('<img src="/logo.svg" alt="alt text">');
+  it("renders remote and in-memory images without a referrer", () => {
+    expect(render('![alt text](https://img.test/a.png "Title")')).toContain(
+      '<img src="https://img.test/a.png" alt="alt text" title="Title" referrerpolicy="no-referrer">',
+    );
+    expect(render("![dot](data:image/png;base64,AA)")).toContain(
+      '<img src="data:image/png;base64,AA" alt="dot" referrerpolicy="no-referrer">',
+    );
+  });
+
+  it("drops the source of images that would be fetched from the app origin", () => {
+    for (const src of ["images/secret-plan.png", "./secret-plan.png", "/secret-plan.png"]) {
+      const html = render(`![Plan](${src})`);
+      expect(html).toContain('<img alt="Plan" referrerpolicy="no-referrer">');
+      expect(html).not.toContain("secret-plan");
+    }
+  });
+
+  it("uses the installed image resolver for local paths", () => {
+    setImageResolver((src) => (src === "images/a.png" ? "blob:local-a" : null));
+    try {
+      expect(render("![A](images/a.png)")).toContain(
+        '<img src="blob:local-a" alt="A" referrerpolicy="no-referrer">',
+      );
+    } finally {
+      setImageResolver(null);
+    }
+  });
+
+  it("gives every image in the output a no-referrer policy", () => {
+    const html = render("![a](https://x.test/a.png) ![b](b.png)\n\n- ![c](https://x.test/c.png)");
+    const images = html.match(/<img\b[^>]*>/g) ?? [];
+    expect(images).toHaveLength(3);
+    for (const image of images) expect(image).toContain('referrerpolicy="no-referrer"');
   });
 
   it("does not render raw html", () => {

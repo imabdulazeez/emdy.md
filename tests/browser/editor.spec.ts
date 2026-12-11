@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test, expect, seedLibrary, TEST_DOCUMENTS } from "./fixtures";
 
 declare global {
@@ -293,15 +294,17 @@ test("outline entries hang their numbers, wrap long headings, and never overlap"
   expect(tenBox.y).toBeGreaterThanOrEqual(nineBox.y + nineBox.height);
 });
 
-test("bundled images, fenced code, and editing work without unexpected network requests", async ({
+test("inline images, fenced code, and editing work without unexpected network requests", async ({
   page,
   context,
 }) => {
+  const logo = `data:image/svg+xml;base64,${readFileSync("dist/logo.svg").toString("base64")}`;
   await seedLibrary(page);
   await page.getByRole("button", { name: "New document", exact: true }).click();
   const editor = page.getByRole("textbox", { name: "Markdown editor", exact: true });
   await editor.fill(
-    'Intro\n\n![Local logo](/logo.svg)\n\n```python\nprint("local")\n```\n\n```html\n<script>let local = 1</script>\n```\n\nPress <kbd>K</kbd> inline.\n\n[External link](https://example.com)\n\nAfter',
+    `Intro\n\n![Local logo](${logo})\n\n` +
+      '```python\nprint("local")\n```\n\n```html\n<script>let local = 1</script>\n```\n\nPress <kbd>K</kbd> inline.\n\n[External link](https://example.com)\n\nAfter',
   );
   await editor.press("ControlOrMeta+Home");
   await page.keyboard.press("ControlOrMeta+2");
