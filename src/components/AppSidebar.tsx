@@ -51,6 +51,7 @@ import { cn } from "~/lib/utils";
 import DocumentIcon from "./DocumentIcon";
 import DocumentIconPicker from "./DocumentIconPicker";
 import Logo from "./Logo";
+import ReplacePanel from "./ReplacePanel";
 import { Icon } from "./icons";
 import ThemeToggle from "./ThemeToggle";
 import {
@@ -233,12 +234,14 @@ export default function AppSidebar() {
   const [pendingDelete, setPendingDelete] = createSignal<string | null>(null);
   const [query, setQuery] = createSignal("");
   const [menu, setMenu] = createSignal<ContextMenuState | null>(null);
+  const [replacing, setReplacing] = createSignal(false);
   const [iconTarget, setIconTarget] = createSignal<{
     id: string;
     anchor: HTMLElement | null;
   } | null>(null);
   let newDocumentButton: HTMLButtonElement | undefined;
   let searchInput: HTMLInputElement | undefined;
+  let replaceButton: HTMLButtonElement | undefined;
   let nav: HTMLElement | undefined;
   const pinned = createMemo(
     () => {
@@ -606,37 +609,55 @@ export default function AppSidebar() {
         </button>
       </SidebarHeader>
       <div role="search" class="shrink-0 px-3 pb-2">
-        <div class="relative">
-          <Icon
-            name="search"
-            size={14}
-            class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-text-faint"
-          />
-          <input
-            ref={(el) => (searchInput = el)}
-            type="search"
-            aria-label="Search documents"
-            aria-keyshortcuts={ariaKeyShortcuts(shortcutKeys("search"), mac)}
-            title={shortcutTitle("Search documents", shortcutKeys("search"), mac)}
-            placeholder="Search"
-            autocomplete="off"
-            spellcheck={false}
-            class="h-8 w-full rounded-[10px] bg-surface-raised pr-8 pl-8 text-[12.5px] text-text outline-none placeholder:text-text-faint focus-visible:ring-2 focus-visible:ring-accent [&::-webkit-search-cancel-button]:appearance-none"
-            value={query()}
-            onInput={(event) => setQuery(event.currentTarget.value)}
-            onKeyDown={onSearchKeyDown}
-          />
-          <Show when={query()}>
-            <button
-              type="button"
-              class="icon-button absolute top-1/2 right-1 size-6 min-w-6 -translate-y-1/2 text-text-faint"
-              aria-label="Clear search"
-              title="Clear search"
-              onClick={() => setQuery("")}
-            >
-              <Icon name="close" size={13} />
-            </button>
-          </Show>
+        <div class="flex items-center gap-1">
+          <div class="relative min-w-0 flex-1">
+            <Icon
+              name="search"
+              size={14}
+              class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-text-faint"
+            />
+            <input
+              ref={(el) => (searchInput = el)}
+              type="search"
+              aria-label="Search documents"
+              aria-keyshortcuts={ariaKeyShortcuts(shortcutKeys("search"), mac)}
+              title={shortcutTitle("Search documents", shortcutKeys("search"), mac)}
+              placeholder="Search"
+              autocomplete="off"
+              spellcheck={false}
+              class="h-8 w-full rounded-[10px] bg-surface-raised pr-8 pl-8 text-[12.5px] text-text outline-none placeholder:text-text-faint focus-visible:ring-2 focus-visible:ring-accent [&::-webkit-search-cancel-button]:appearance-none"
+              value={query()}
+              onInput={(event) => setQuery(event.currentTarget.value)}
+              onKeyDown={onSearchKeyDown}
+            />
+            <Show when={query()}>
+              <button
+                type="button"
+                class="icon-button absolute top-1/2 right-1 size-6 min-w-6 -translate-y-1/2 text-text-faint"
+                aria-label="Clear search"
+                title="Clear search"
+                onClick={() => setQuery("")}
+              >
+                <Icon name="close" size={13} />
+              </button>
+            </Show>
+          </div>
+          <button
+            ref={(el) => (replaceButton = el)}
+            type="button"
+            class="icon-button size-8 min-w-8 text-text-faint"
+            aria-label="Replace in library"
+            title="Replace in library"
+            aria-haspopup="dialog"
+            aria-expanded={replacing() ? "true" : "false"}
+            disabled={!libraryReady()}
+            onClick={() => {
+              setMenu(null);
+              setReplacing((open) => !open);
+            }}
+          >
+            <Icon name="replace" size={15} />
+          </button>
         </div>
       </div>
       <nav ref={(el) => (nav = el)} aria-label="Main" class="flex min-h-0 flex-1 flex-col">
@@ -777,6 +798,15 @@ export default function AppSidebar() {
         </div>
       </SidebarFooter>
       <ContextMenu state={menu()} onClose={() => setMenu(null)} />
+      <Show when={replacing()}>
+        <Portal>
+          <ReplacePanel
+            initialFind={normalizeQuery(query())}
+            returnFocus={replaceButton}
+            onClose={() => setReplacing(false)}
+          />
+        </Portal>
+      </Show>
       <Show when={iconTarget()} keyed>
         {(target) => (
           <Show when={documents().find((doc) => doc.id === target.id)}>

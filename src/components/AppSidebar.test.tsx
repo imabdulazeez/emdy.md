@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { flush } from "solid-js";
@@ -437,6 +437,22 @@ describe("AppSidebar", () => {
       expect(row.querySelector("[data-match-count]")).toHaveAttribute("title", "3 matches");
       const single = screen.getByRole("button", { name: "Reading list" });
       expect(single.querySelector("[data-match-count]")).toBeNull();
+    });
+
+    it("opens Replace in library from the search area with the query prefilled", async () => {
+      const user = userEvent.setup();
+      mount();
+      await user.type(searchBox(), "  week ");
+      const toggle = screen.getByRole("button", { name: "Replace in library" });
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await user.click(toggle);
+      const dialog = screen.getByRole("dialog", { name: "Replace in library" });
+      expect(toggle).toHaveAttribute("aria-expanded", "true");
+      expect(within(dialog).getByRole("textbox", { name: "Find" })).toHaveValue("week");
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog", { name: "Replace in library" })).toBeNull();
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await waitFor(() => expect(toggle).toHaveFocus());
     });
 
     it("leaves Enter to the IME while composing", async () => {

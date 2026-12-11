@@ -296,6 +296,25 @@ describe("Editor", () => {
     expect(api!.getText()).toBe("a\nb\nc");
   });
 
+  it("applies app edits outside the undo history unless asked to make them undoable", () => {
+    flush(() => setDocText("one two three"));
+    render(() => <Editor />);
+    const api = editorApi()!;
+    api.applyEdits([{ from: 0, to: 3, insert: "1" }]);
+    expect(api.getText()).toBe("1 two three");
+    expect(undo(viewOf())).toBe(false);
+    api.applyEdits(
+      [
+        { from: 2, to: 5, insert: "2" },
+        { from: 6, to: 11, insert: "3" },
+      ],
+      { undoable: true },
+    );
+    expect(api.getText()).toBe("1 2 3");
+    expect(undo(viewOf())).toBe(true);
+    expect(api.getText()).toBe("1 two three");
+  });
+
   it("takes focus when a new document asks for it", () => {
     render(() => <Editor />);
     const textbox = screen.getByRole("textbox", { name: "Markdown editor" });

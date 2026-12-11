@@ -6,6 +6,7 @@ import {
   type Extension,
   type StateCommand,
 } from "@codemirror/state";
+import { isolateHistory } from "@codemirror/commands";
 import { EditorView, placeholder } from "@codemirror/view";
 import { createEffect, createMemo, onSettled, untrack } from "solid-js";
 import { runWhenIdle } from "~/lib/debounce";
@@ -330,10 +331,12 @@ export default function SourceEditor(props: EditorProps) {
         editor.focus();
         return command(editor);
       },
-      applyEdits(edits) {
+      applyEdits(edits, options) {
         editor.dispatch({
           changes: edits,
-          annotations: Transaction.addToHistory.of(false),
+          annotations: options?.undoable
+            ? [Transaction.userEvent.of("input.replace"), isolateHistory.of("full")]
+            : Transaction.addToHistory.of(false),
         });
       },
     };
