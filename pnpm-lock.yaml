@@ -258,9 +258,6 @@ importers:
       fflate:
         specifier: ^0.8.3
         version: 0.8.3
-      idiomorph:
-        specifier: ^0.8.0
-        version: 0.8.0
       lucide:
         specifier: ^1.48.0
         version: 1.48.0
@@ -2576,9 +2573,6 @@ packages:
   https-proxy-agent@7.0.6:
     resolution: {integrity: sha512-vK9P5/iUfdl95AI+JVyUuIcVtd4ofvtrOr3HNtM2yxC9bnMbEdp3x01OhQNnjb8IJYi38VlTE3mBXwcfvywuSw==}
     engines: {node: '>= 14'}
-
-  idiomorph@0.8.0:
-    resolution: {integrity: sha512-R47JBL+6jHDQvcnbppIUtXXcxi5h6+wuCEEZXnRhUltsgzPFKzThL5PuHppP9ypJuy+7WawcY1TsSBD/iQbMhw==}
 
   indent-string@4.0.0:
     resolution: {integrity: sha512-EdDDZu4A2OyIK7Lr/2zG+w5jmbuk1DVBnEwREQvBzspBJkCEbRa8GxU1lghYcaGJCnRWibjDXlq779X1/y5xwg==}
@@ -5949,8 +5943,6 @@ snapshots:
       debug: 4.4.3(supports-color@10.2.2)
     transitivePeerDependencies:
       - supports-color
-
-  idiomorph@0.8.0: {}
 
   indent-string@4.0.0: {}
 
