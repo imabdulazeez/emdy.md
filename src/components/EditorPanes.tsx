@@ -59,7 +59,7 @@ function EditorPane(props: EditorPaneProps) {
             focusMode() && props.position === 0 && "desktop-mac:pl-(--traffic-light-inset,6rem)",
             props.pane.active
               ? "text-text after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-accent"
-              : "text-text-faint",
+              : "text-text-muted",
           )}
           data-window-drag={focusMode() ? "" : undefined}
           onPointerDown={(event) => {

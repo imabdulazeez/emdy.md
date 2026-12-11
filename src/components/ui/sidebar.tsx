@@ -240,7 +240,7 @@ export function SidebarGroupLabel(props: JSX.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       data-sidebar="group-label"
-      class={cn("flex h-7 shrink-0 items-center px-2 text-[11.5px] text-text-faint", props.class)}
+      class={cn("flex h-7 shrink-0 items-center px-2 text-[11.5px] text-text-muted", props.class)}
       {...rest}
     />
   );

@@ -51,8 +51,8 @@ All colour comes from the tokens defined in the `@theme` block of `src/app.css`.
 | Border            | `border`         | `border-border`, `ring-border`            | Hairlines between regions and around popovers                                   |
 | Strong border     | `border-strong`  | `border-border-strong`                    | Scrollbars, rules inside content                                                |
 | Text              | `text`           | `text-text`                               | Primary text and active labels                                                  |
-| Muted text        | `text-muted`     | `text-text-muted`                         | Secondary labels, idle icon buttons                                             |
-| Faint text        | `text-faint`     | `text-text-faint`                         | Placeholders, excerpts, group labels                                            |
+| Muted text        | `text-muted`     | `text-text-muted`                         | Secondary labels, group labels, excerpts, status text, timestamps               |
+| Faint text        | `text-faint`     | `text-text-faint`                         | Placeholders, quiet icon buttons, decorative glyphs; never informative text     |
 | Accent            | `accent`         | `text-accent`, `bg-accent`, `ring-accent` | Checked marks, primary buttons, focus ring, caret, links                        |
 | Accent soft       | `accent-soft`    | `bg-accent-soft`                          | Tinted background behind an active or pressed control                           |
 | Accent foreground | `accent-fg`      | `text-accent-fg`                          | Text on a solid accent background                                               |
@@ -69,6 +69,7 @@ Elevation uses the shadow tokens `shadow-lift` (a checked segment or active list
 Rules:
 
 - Never write a hex value, `rgba()`, or `color-mix()` in a component. If a colour is missing, add a role token to `src/app.css` in both themes and use its class.
+- Muted text must reach WCAG AA (4.5:1) and faint text 3:1 against `surface`, `canvas`, and `surface-raised` in every theme; `derivePalette` enforces both when it derives a palette, and `palettes.test.ts` checks every built-in theme.
 - Colour themes live in `src/lib/themes/palettes.ts`. The values in `src/app.css` are the Paper theme and the no-script fallback; the active theme overrides each role in `THEME_ROLES` with an inline custom property on `<html>`. A new hex role token must also be added to `THEME_ROLES`, `ROLE_LABELS`, `ROLE_GROUPS`, and `derivePalette`, or themes will not reach it.
 - Never use Tailwind’s default palette (`bg-gray-100`, `text-blue-600`, etc.).
 - Editor and preview CSS use the same tokens through `var(--color-*)`. Syntax colours live under `--color-syntax-*`.

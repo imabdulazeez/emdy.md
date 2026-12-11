@@ -137,7 +137,7 @@ function DocumentItem(props: DocumentItemProps) {
                 {(excerpt) => (
                   <span class="flex min-w-0 flex-1 flex-col">
                     <span class="truncate">{props.doc.title}</span>
-                    <span data-excerpt class="truncate text-[11.5px] text-text-faint">
+                    <span data-excerpt class="truncate text-[11.5px] text-text-muted">
                       {excerpt().before}
                       <mark class="rounded-[3px] bg-selection text-text">{excerpt().match}</mark>
                       {excerpt().after}
@@ -613,7 +613,7 @@ export default function AppSidebar() {
               <Show
                 when={hasResults()}
                 fallback={
-                  <p role="status" class="px-3 py-2 text-[12px] text-text-faint">
+                  <p role="status" class="px-3 py-2 text-[12px] text-text-muted">
                     No documents match “{normalizeQuery(query())}”.
                   </p>
                 }

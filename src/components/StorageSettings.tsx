@@ -33,7 +33,7 @@ function BrowserStorage(props: Pick<StorageSettingsProps, "usage">) {
         </p>
         <Show when={usage()}>
           {(current) => (
-            <p class="text-text-faint" data-testid="storage-usage">
+            <p class="text-text-muted" data-testid="storage-usage">
               {formatBytes(current().usage)} used
             </p>
           )}

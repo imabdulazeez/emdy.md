@@ -49,6 +49,22 @@ export function contrast(a: string, b: string): number {
   return (light + 0.05) / (dark + 0.05);
 }
 
+export function readableMix(
+  from: string,
+  to: string,
+  amount: number,
+  backgrounds: readonly string[],
+  minimum: number,
+): string {
+  for (let step = Math.round(amount * 100); step > 0; step--) {
+    const candidate = mix(from, to, step / 100);
+    if (backgrounds.every((background) => contrast(candidate, background) >= minimum)) {
+      return candidate;
+    }
+  }
+  return from;
+}
+
 export function mostReadable(background: string, candidates: readonly string[]): string {
   return candidates.reduce((best, candidate) =>
     contrast(background, candidate) > contrast(background, best) ? candidate : best,
