@@ -37,7 +37,11 @@ describe("folderPickerSupported", () => {
 describe("openBrowserLibrary", () => {
   it("opens the origin private file system by default", async () => {
     const { browser, opfs, open, options } = setup(createMemoryHandleStore());
-    expect(await openBrowserLibrary(options)).toEqual({ directory: browser, folder: null });
+    expect(await openBrowserLibrary(options)).toEqual({
+      directory: browser,
+      folder: null,
+      identity: "opfs",
+    });
     expect(opfs).toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();
   });
@@ -46,7 +50,11 @@ describe("openBrowserLibrary", () => {
     const store = createMemoryHandleStore({ handle: folder("Notes"), active: true });
     const read = vi.spyOn(store, "read");
     const { browser, options } = setup(store, false);
-    expect(await openBrowserLibrary(options)).toEqual({ directory: browser, folder: null });
+    expect(await openBrowserLibrary(options)).toEqual({
+      directory: browser,
+      folder: null,
+      identity: "opfs",
+    });
     expect(read).not.toHaveBeenCalled();
   });
 
@@ -54,7 +62,11 @@ describe("openBrowserLibrary", () => {
     const { browser, options } = setup(
       createMemoryHandleStore({ handle: folder("Notes"), active: false }),
     );
-    expect(await openBrowserLibrary(options)).toEqual({ directory: browser, folder: null });
+    expect(await openBrowserLibrary(options)).toEqual({
+      directory: browser,
+      folder: null,
+      identity: "opfs",
+    });
   });
 
   it("opens the chosen folder when permission is granted", async () => {
@@ -62,9 +74,43 @@ describe("openBrowserLibrary", () => {
     const { picked, opfs, open, options } = setup(
       createMemoryHandleStore({ handle, active: true }),
     );
-    expect(await openBrowserLibrary(options)).toEqual({ directory: picked, folder: "Notes" });
+    expect(await openBrowserLibrary(options)).toEqual({
+      directory: picked,
+      folder: "Notes",
+      identity: expect.stringMatching(/^folder:.+/),
+    });
     expect(open).toHaveBeenCalledWith(handle);
     expect(opfs).not.toHaveBeenCalled();
+  });
+
+  it("names a folder library by the id stored with its handle", async () => {
+    const store = createMemoryHandleStore({ handle: folder("Notes"), active: true, id: "f1" });
+    const write = vi.spyOn(store, "write");
+    const { options } = setup(store);
+    expect((await openBrowserLibrary(options)).identity).toBe("folder:f1");
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("gives a folder remembered before ids existed a lasting id", async () => {
+    const handle = folder("Notes");
+    const store = createMemoryHandleStore({ handle, active: true });
+    const { options } = setup(store);
+    const { identity } = await openBrowserLibrary(options);
+    const stored = await store.read();
+    expect(stored).toEqual({ handle, active: true, id: expect.any(String) });
+    expect(identity).toBe(`folder:${stored?.id}`);
+    expect((await openBrowserLibrary(options)).identity).toBe(identity);
+  });
+
+  it("fails rather than opening a folder whose id cannot be remembered", async () => {
+    const store = createMemoryHandleStore({ handle: folder("Notes"), active: true });
+    store.write = async () => {
+      throw new Error("quota");
+    };
+    const { options } = setup(store);
+    await expect(openBrowserLibrary(options)).rejects.toThrow(
+      "Couldn’t remember which folder holds your documents. quota",
+    );
   });
 
   it("asks to reconnect instead of opening anything when permission must be requested", async () => {

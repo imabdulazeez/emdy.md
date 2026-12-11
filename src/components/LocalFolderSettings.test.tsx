@@ -138,7 +138,7 @@ describe("LocalFolderSettings", () => {
     await user.click(screen.getByRole("button", { name: "Use browser storage" }));
     await vi.waitFor(() => expect(libraryFolderName()).toBeNull());
     expect(titles()).toEqual(["Browser"]);
-    expect(await store.read()).toEqual({ handle: notes, active: false });
+    expect(await store.read()).toEqual({ handle: notes, active: false, id: expect.any(String) });
     expect(await screen.findByRole("button", { name: "Switch to Notes" })).toBeInTheDocument();
   });
 

@@ -5,6 +5,7 @@ import {
   createMemoryDirectory,
   createOriginPrivateDirectory,
   folderPermission,
+  sameFolder,
   isNotFoundError,
   notFound,
   openFolderDirectory,
@@ -256,6 +257,24 @@ describe("folder permission", () => {
 
   it("treats a handle without permission methods as granted", async () => {
     expect(await folderPermission(fakeDirectoryHandle(new Map()))).toBe("granted");
+  });
+});
+
+describe("same folder", () => {
+  it("compares handles by the entry they point at", async () => {
+    const isSameEntry = vi.fn(async () => true);
+    const a = { isSameEntry } as unknown as FileSystemDirectoryHandle;
+    const b = {} as FileSystemDirectoryHandle;
+    expect(await sameFolder(a, a)).toBe(true);
+    expect(await sameFolder(a, b)).toBe(true);
+    expect(isSameEntry).toHaveBeenCalledWith(b);
+    expect(await sameFolder(b, a)).toBe(false);
+    const broken = {
+      isSameEntry: async () => {
+        throw new DOMException("gone", "NotFoundError");
+      },
+    } as unknown as FileSystemDirectoryHandle;
+    expect(await sameFolder(broken, b)).toBe(false);
   });
 });
 

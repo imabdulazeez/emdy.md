@@ -9,7 +9,7 @@ import {
   type ArchiveDocument,
   type ImportSummary,
 } from "~/lib/storage/archive";
-import { createDesktopDirectory } from "~/lib/storage/desktop-directory";
+import { openDesktopLibrary } from "~/lib/storage/desktop-directory";
 import {
   createOriginPrivateDirectory,
   openFolderDirectory,
@@ -18,6 +18,7 @@ import {
 import { handleStore, type HandleStore } from "~/lib/storage/handle-store";
 import { clearJournal, writeJournal } from "~/lib/storage/journal";
 import { createLibrary, type Library, type LibraryRefresh } from "~/lib/storage/library";
+import { librarySource, type LibrarySource } from "~/lib/storage/library-identity";
 import {
   FolderAccessError,
   folderPickerSupported,
@@ -53,7 +54,7 @@ export type LibraryStatus =
   | { kind: "reconnect"; folder: string }
   | { kind: "error"; message: string; folder?: string };
 
-export type DirectorySource = () => Promise<Directory>;
+export type DirectorySource = () => Promise<Directory | LibrarySource>;
 
 export type ImportStatus =
   | { kind: "imported"; imported: number; skipped: number }
@@ -79,9 +80,9 @@ export interface BrowserSourceOptions {
 export async function defaultDirectorySource(
   host: object | undefined = globalThis,
   options: BrowserSourceOptions = {},
-): Promise<Directory> {
+): Promise<LibrarySource> {
   const bridge = desktopBridge(host);
-  if (bridge) return createDesktopDirectory(bridge);
+  if (bridge) return openDesktopLibrary(bridge);
   setFolder(null);
   const opened = await openBrowserLibrary({
     pickerSupported: folderPickerSupported(host),
@@ -90,7 +91,7 @@ export async function defaultDirectorySource(
     open: options.open ?? ((handle) => openFolderDirectory(handle)),
   });
   setFolder(opened.folder);
-  return opened.directory;
+  return { directory: opened.directory, identity: opened.identity };
 }
 
 let source: DirectorySource = () => defaultDirectorySource();
@@ -125,9 +126,10 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-async function open(directory: Directory): Promise<void> {
+async function open({ directory, identity }: LibrarySource): Promise<void> {
   await library?.flush();
   const opened = createLibrary(directory, {
+    identity,
     recoverJournals: true,
     onError: (error) => {
       if (library === opened) setSaveError(describe(error));
@@ -158,7 +160,7 @@ export async function startLibrary(): Promise<void> {
   setStatus({ kind: "loading" });
   blockedFolder = null;
   try {
-    await open(await source());
+    await open(librarySource(await source()));
   } catch (error) {
     if (!(error instanceof FolderAccessError)) {
       setStatus({ kind: "error", message: describe(error) });
@@ -187,7 +189,7 @@ export async function flushLibrary(): Promise<void> {
   flush();
   const current = library;
   if (!current) return flushOpenedFiles();
-  writeJournal(current.dirtyDocuments());
+  writeJournal(current.dirtyDocuments(), current.identity);
   try {
     await current.flush();
   } finally {

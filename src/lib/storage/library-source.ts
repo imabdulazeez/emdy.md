@@ -4,7 +4,8 @@ import {
   openFolderDirectory,
   type Directory,
 } from "./directory";
-import type { HandleStore } from "./handle-store";
+import type { FolderRecord, HandleStore } from "./handle-store";
+import { BROWSER_LIBRARY, folderLibraryIdentity } from "./library-identity";
 
 export type FolderProblem = "prompt" | "denied" | "missing";
 
@@ -47,21 +48,38 @@ export interface BrowserLibraryOptions {
 export interface BrowserLibrary {
   directory: Directory;
   folder: string | null;
+  identity: string;
 }
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+async function folderId(store: HandleStore, record: FolderRecord): Promise<string> {
+  if (record.id) return record.id;
+  const id = crypto.randomUUID();
+  try {
+    await store.write({ ...record, id });
+  } catch (error) {
+    throw new Error(`Couldn’t remember which folder holds your documents. ${describe(error)}`);
+  }
+  return id;
+}
+
 export async function openBrowserLibrary(options: BrowserLibraryOptions): Promise<BrowserLibrary> {
-  if (!options.pickerSupported) return { directory: await options.opfs(), folder: null };
+  const browser = async (): Promise<BrowserLibrary> => ({
+    directory: await options.opfs(),
+    folder: null,
+    identity: BROWSER_LIBRARY,
+  });
+  if (!options.pickerSupported) return browser();
   let record;
   try {
     record = await options.store.read();
   } catch (error) {
     throw new Error(`Couldn’t check which folder holds your documents. ${describe(error)}`);
   }
-  if (!record?.active) return { directory: await options.opfs(), folder: null };
+  if (!record?.active) return browser();
   const { handle } = record;
   const open = options.open ?? ((target: FileSystemDirectoryHandle) => openFolderDirectory(target));
   let permission: PermissionState;
@@ -73,10 +91,13 @@ export async function openBrowserLibrary(options: BrowserLibraryOptions): Promis
   }
   if (permission !== "granted")
     throw new FolderAccessError(handle, permission === "prompt" ? "prompt" : "denied");
+  let directory: Directory;
   try {
-    return { directory: await open(handle), folder: handle.name };
+    directory = await open(handle);
   } catch (error) {
     if (isNotFoundError(error)) throw new FolderAccessError(handle, "missing");
     throw error;
   }
+  const id = await folderId(options.store, record);
+  return { directory, folder: handle.name, identity: folderLibraryIdentity(id) };
 }

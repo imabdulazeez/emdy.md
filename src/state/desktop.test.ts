@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createRoot, flush } from "solid-js";
 import { DESKTOP_BRIDGE_KEY } from "~/lib/desktop/bridge";
 import { createMemoryBridge, type MemoryBridge } from "~/lib/desktop/memory-bridge";
-import { createDesktopDirectory } from "~/lib/storage/desktop-directory";
+import { openDesktopLibrary } from "~/lib/storage/desktop-directory";
 import { createMemoryDirectory, type MemoryDirectory } from "~/lib/storage/directory";
 import { seedDirectory } from "~/lib/storage/fixtures";
 import { clearJournal } from "~/lib/storage/journal";
@@ -94,7 +94,7 @@ async function openDesktop(
   await seedDirectory(folder, TEST_DOCUMENTS);
   const bridge = createMemoryBridge(folder);
   prepare(bridge);
-  restore = useLibraryDirectory(() => createDesktopDirectory(bridge, locks));
+  restore = useLibraryDirectory(() => openDesktopLibrary(bridge, locks));
   restoreBridge = useOpenedFilesBridge(bridge);
   await startLibrary();
   flush();
@@ -112,10 +112,11 @@ function track(win: TrackingWindow): void {
 describe("defaultDirectorySource", () => {
   it("opens the desktop folder when the preload bridge is present", async () => {
     const folder = createMemoryDirectory({ "Note.md": "# Note" });
-    const directory = await defaultDirectorySource({
+    const { directory, identity } = await defaultDirectorySource({
       [DESKTOP_BRIDGE_KEY]: createMemoryBridge(folder),
     });
     expect(await directory.read("Note.md")).toBe("# Note");
+    expect(identity).toMatch(/^desktop:/);
   });
 
   it("falls back to the origin private file system in the browser", async () => {
@@ -366,7 +367,7 @@ describe("opened files", () => {
     await seedDirectory(folder, TEST_DOCUMENTS);
     const bridge = createMemoryBridge(folder);
     const id = bridge.openFile("Launch.md", "# Launch");
-    restore = useLibraryDirectory(() => createDesktopDirectory(bridge, locks));
+    restore = useLibraryDirectory(() => openDesktopLibrary(bridge, locks));
     restoreBridge = useOpenedFilesBridge(bridge);
     const win = eventWindow();
     track(win);

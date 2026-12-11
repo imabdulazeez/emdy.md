@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { chmod, lstat, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -213,4 +214,51 @@ test("editing a symlinked document writes through the link and keeps it", async 
   } finally {
     await rm(elsewhere, { recursive: true, force: true });
   }
+});
+
+test("an unsaved-edit journal is replayed only into the documents folder that wrote it", async () => {
+  const first = await open();
+  await createDocument(first.page, "Here", "# Here");
+  await expect.poll(() => readFolderFile(sandbox.folder, "Here.md")).toBe("# Here");
+  const identity = (folder: string) =>
+    `desktop:${createHash("sha256").update(folder).digest("hex").slice(0, 32)}`;
+  const elsewhere = join(sandbox.userData, "Elsewhere");
+  await first.page.evaluate(
+    ([mine, other]) => {
+      const journal = (library: string, id: string, title: string) =>
+        JSON.stringify({
+          library,
+          documents: [{ id, title, text: `# ${title}`, bases: [] }],
+        });
+      localStorage.setItem(
+        "emdy:workspace:pending:this-folder",
+        journal(mine, "jrnlhr", "Journaled here"),
+      );
+      localStorage.setItem(
+        "emdy:workspace:pending:other-folder",
+        journal(other, "jrnlel", "Journaled elsewhere"),
+      );
+    },
+    [identity(sandbox.folder), identity(elsewhere)] as const,
+  );
+  await first.app.close();
+  sessions.splice(sessions.indexOf(first), 1);
+
+  const second = await open();
+  const sidebar = second.page.getByRole("list", { name: "Documents", exact: true });
+  await expect(sidebar.getByRole("button", { name: "Journaled here", exact: true })).toBeVisible();
+  await expect(
+    sidebar.getByRole("button", { name: "Journaled elsewhere", exact: true }),
+  ).toHaveCount(0);
+  await expect
+    .poll(() => readFolderFile(sandbox.folder, "Journaled here.md"))
+    .toBe("# Journaled here");
+  expect(await readFolderFile(sandbox.folder, "Journaled elsewhere.md")).toBeNull();
+  expect(
+    await second.page.evaluate(() =>
+      Object.keys(localStorage)
+        .filter((key) => key.startsWith("emdy:workspace:pending:"))
+        .sort(),
+    ),
+  ).toEqual(["emdy:workspace:pending:other-folder"]);
 });

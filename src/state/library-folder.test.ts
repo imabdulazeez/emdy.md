@@ -4,6 +4,7 @@ import { DESKTOP_BRIDGE_KEY } from "~/lib/desktop/bridge";
 import { createMemoryBridge } from "~/lib/desktop/memory-bridge";
 import { createMemoryDirectory, type MemoryDirectory } from "~/lib/storage/directory";
 import { createMemoryHandleStore, type HandleStore } from "~/lib/storage/handle-store";
+import { JOURNAL_PREFIX, clearJournal, readJournals, writeJournal } from "~/lib/storage/journal";
 import { clearDocumentState, documents } from "./document";
 import {
   defaultDirectorySource,
@@ -108,12 +109,38 @@ describe("chooseBrowserFolder", () => {
     expect(await chooseBrowserFolder({ host: { showDirectoryPicker: picker }, store })).toBe(true);
     flush();
     expect(picker).toHaveBeenCalledWith({ id: "emdy-library", mode: "readwrite" });
-    expect(await store.read()).toEqual({ handle: notes.handle, active: true });
-    expect(rememberedFolder()).toEqual({ handle: notes.handle, active: true });
+    expect(await store.read()).toEqual({
+      handle: notes.handle,
+      active: true,
+      id: expect.any(String),
+    });
+    expect(rememberedFolder()).toEqual({
+      handle: notes.handle,
+      active: true,
+      id: expect.any(String),
+    });
     expect(libraryStatus()).toEqual({ kind: "ready" });
     expect(libraryFolderName()).toBe("Notes");
     expect(titles()).toEqual(["Folder"]);
     expect(browser.files()).toEqual({ "Browser.md": "# Browser" });
+  });
+
+  it("keeps a folder's library id when the same folder is picked again", async () => {
+    const notes = fakeFolder("Notes");
+    const other = fakeFolder("Other");
+    const store = createMemoryHandleStore({ handle: notes.handle, active: false, id: "f1" });
+    await boot(store, [notes, other], createMemoryDirectory());
+    expect(
+      await chooseBrowserFolder({ host: { showDirectoryPicker: async () => notes.handle }, store }),
+    ).toBe(true);
+    expect(await store.read()).toEqual({ handle: notes.handle, active: true, id: "f1" });
+    expect(
+      await chooseBrowserFolder({ host: { showDirectoryPicker: async () => other.handle }, store }),
+    ).toBe(true);
+    const next = await store.read();
+    expect(next?.handle).toBe(other.handle);
+    expect(next?.id).toEqual(expect.any(String));
+    expect(next?.id).not.toBe("f1");
   });
 
   it("copies the browser library into the folder when asked", async () => {
@@ -199,8 +226,16 @@ describe("switchToBrowserStorage", () => {
     flush();
     expect(libraryFolderName()).toBeNull();
     expect(titles()).toEqual(["Browser"]);
-    expect(await store.read()).toEqual({ handle: notes.handle, active: false });
-    expect(rememberedFolder()).toEqual({ handle: notes.handle, active: false });
+    expect(await store.read()).toEqual({
+      handle: notes.handle,
+      active: false,
+      id: expect.any(String),
+    });
+    expect(rememberedFolder()).toEqual({
+      handle: notes.handle,
+      active: false,
+      id: expect.any(String),
+    });
     expect(notes.directory.files()).toEqual({ "Folder.md": "# Folder" });
     expect(browser.files()).toEqual({ "Browser.md": "# Browser" });
   });
@@ -215,6 +250,36 @@ describe("switchToBrowserStorage", () => {
     flush();
     expect(libraryStatus()).toEqual({ kind: "ready" });
     expect(titles()).toEqual(["Browser"]);
+  });
+
+  it("leaves a folder's journal for the folder instead of replaying it into browser storage", async () => {
+    const key = `${JOURNAL_PREFIX}closed-folder-tab`;
+    const browser = createMemoryDirectory({ "Browser.md": "# Browser" });
+    const notes = fakeFolder("Notes", { "Folder.md": "# Folder" });
+    notes.permission.query = "prompt";
+    const store = createMemoryHandleStore({ handle: notes.handle, active: true, id: "f1" });
+    writeJournal(
+      [{ id: "jrnl01", title: "Journaled", text: "# Journaled", bases: [] }],
+      "folder:f1",
+      key,
+    );
+    try {
+      await boot(store, [notes], browser);
+      expect(libraryStatus()).toEqual({ kind: "reconnect", folder: "Notes" });
+      expect(await switchToBrowserStorage(store)).toBe(true);
+      flush();
+      expect(titles()).toEqual(["Browser"]);
+      expect(Object.keys(browser.files())).toEqual(["Browser.md"]);
+      expect(readJournals().map((snapshot) => snapshot.key)).toContain(key);
+
+      expect(await reopenRememberedFolder(store)).toBe(true);
+      flush();
+      expect(titles()).toEqual(["Folder", "Journaled"]);
+      await vi.waitFor(() => expect(notes.directory.files()["Journaled.md"]).toBe("# Journaled"));
+      expect(readJournals().map((snapshot) => snapshot.key)).not.toContain(key);
+    } finally {
+      clearJournal(key);
+    }
   });
 
   it("stays put when the choice cannot be stored", async () => {
@@ -270,7 +335,11 @@ describe("reopenRememberedFolder", () => {
     flush();
     expect(libraryFolderName()).toBe("Notes");
     expect(titles()).toEqual(["Folder"]);
-    expect(await store.read()).toEqual({ handle: notes.handle, active: true });
+    expect(await store.read()).toEqual({
+      handle: notes.handle,
+      active: true,
+      id: expect.any(String),
+    });
   });
 
   it("asks again and stays on browser storage when permission is refused", async () => {

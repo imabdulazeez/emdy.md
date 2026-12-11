@@ -1,7 +1,7 @@
 import { createSignal, untrack } from "solid-js";
 import { desktopBridge } from "~/lib/desktop/bridge";
 import { ARCHIVE_MIME_TYPE } from "~/lib/storage/archive";
-import { folderPermission } from "~/lib/storage/directory";
+import { folderPermission, sameFolder } from "~/lib/storage/directory";
 import { handleStore, type FolderRecord, type HandleStore } from "~/lib/storage/handle-store";
 import { folderPickerSupported, type PickerHost } from "~/lib/storage/library-source";
 import {
@@ -74,6 +74,13 @@ export interface ChooseFolderOptions {
   store?: HandleStore;
 }
 
+async function folderId(handle: FileSystemDirectoryHandle, store: HandleStore): Promise<string> {
+  const previous = await store.read().catch(() => null);
+  return previous?.id && (await sameFolder(previous.handle, handle))
+    ? previous.id
+    : crypto.randomUUID();
+}
+
 export async function chooseBrowserFolder(options: ChooseFolderOptions = {}): Promise<boolean> {
   const host = options.host ?? (globalThis as PickerHost);
   const store = options.store ?? handleStore();
@@ -99,7 +106,8 @@ export async function chooseBrowserFolder(options: ChooseFolderOptions = {}): Pr
     return false;
   }
   const archive = copy ? await exportLibrary() : null;
-  if (!(await activate({ handle, active: true }, store))) return false;
+  if (!(await activate({ handle, active: true, id: await folderId(handle, store) }, store)))
+    return false;
   if (archive && untrack(libraryStatus).kind === "ready")
     await importLibraryFile(new File([archive.text], archive.name, { type: ARCHIVE_MIME_TYPE }));
   return true;
@@ -125,7 +133,7 @@ export async function reopenRememberedFolder(store: HandleStore = handleStore())
     setProblem(refused(record.handle.name));
     return false;
   }
-  return activate({ handle: record.handle, active: true }, store);
+  return activate({ ...record, active: true }, store);
 }
 
 export async function switchToBrowserStorage(store: HandleStore = handleStore()): Promise<boolean> {
@@ -137,7 +145,7 @@ export async function switchToBrowserStorage(store: HandleStore = handleStore())
   try {
     const record = await store.read();
     if (record) {
-      const next = { handle: record.handle, active: false };
+      const next = { ...record, active: false };
       await store.write(next);
       setRemembered(() => next);
     }

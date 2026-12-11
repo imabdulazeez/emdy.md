@@ -196,3 +196,107 @@ test("a folder that needs permission again offers to reconnect or use browser st
   for (const doc of TEST_DOCUMENTS)
     await expect(sidebar.getByRole("button", { name: doc.title, exact: true })).toBeVisible();
 });
+
+test("an edit journaled by a folder library waits for that folder instead of landing in browser storage", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await stubFolderPicker(page);
+  await seedLibrary(page);
+  const storage = await openStorageSettings(page);
+  await storage
+    .getByRole("button", { name: "Use a folder on this computer…", exact: true })
+    .click();
+  await expect(page.getByTestId("library-name")).toHaveText(FOLDER);
+
+  await page.getByRole("button", { name: "New document", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Document title: Untitled. Click to rename", exact: true })
+    .click();
+  const titleField = page.getByRole("combobox", { name: "Document title", exact: true });
+  await titleField.fill("Folder journal");
+  await titleField.press("Enter");
+  const editor = page.getByRole("textbox", { name: "Markdown editor", exact: true });
+  await editor.fill("# Folder journal\n\nSaved in the folder.");
+  await expect
+    .poll(() => readFile(page, "Folder journal.md", FOLDER))
+    .toBe("# Folder journal\n\nSaved in the folder.");
+  const draftUrl = page.url();
+
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 1000);
+  await page.evaluate(() => {
+    const original = Object.getOwnPropertyDescriptor(
+      FileSystemFileHandle.prototype,
+      "createWritable",
+    )!.value as FileSystemFileHandle["createWritable"];
+    FileSystemFileHandle.prototype.createWritable = function (options) {
+      if (this.name === "Folder journal.md")
+        return Promise.reject(new Error("Closed before the write finished"));
+      return original.call(this, options);
+    };
+  });
+  await editor.press("ControlOrMeta+End");
+  await page.keyboard.type(" Journaled before closing.");
+  await expect(editor).toContainText("Journaled before closing.");
+
+  await page.addInitScript(() => {
+    let asked = false;
+    Object.defineProperty(FileSystemHandle.prototype, "queryPermission", {
+      configurable: true,
+      value: async () => (asked ? "granted" : "prompt"),
+    });
+    Object.defineProperty(FileSystemHandle.prototype, "requestPermission", {
+      configurable: true,
+      value: async () => {
+        asked = true;
+        return "granted";
+      },
+    });
+  });
+  await page.reload();
+  await page.clock.resume();
+
+  const pendingJournals = () =>
+    page.evaluate(() =>
+      Object.keys(localStorage)
+        .filter((key) => key.startsWith("emdy:workspace:pending:"))
+        .map((key) => localStorage.getItem(key) ?? ""),
+    );
+  const gate = page.getByTestId("library-gate");
+  await expect(gate).toHaveAttribute("data-status", "reconnect");
+  const journaled = await pendingJournals();
+  expect(journaled.some((value) => value.includes("Journaled before closing."))).toBe(true);
+  expect(await readFile(page, "Folder journal.md", FOLDER)).toBe(
+    "# Folder journal\n\nSaved in the folder.",
+  );
+
+  await gate.getByRole("button", { name: "Use browser storage instead", exact: true }).click();
+  await expect(page.getByTestId("library-name")).toHaveText("emdy");
+  const sidebar = page.getByRole("list", { name: "Documents", exact: true });
+  for (const doc of TEST_DOCUMENTS)
+    await expect(sidebar.getByRole("button", { name: doc.title, exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: "Folder journal", exact: true })).toHaveCount(0);
+  expect(await listFiles(page)).toEqual(BROWSER_FILES);
+  expect(await readCatalog(page)).not.toContain("Folder journal");
+  expect(await pendingJournals()).toEqual(journaled);
+
+  const settings = await openStorageSettings(page);
+  await settings.getByRole("button", { name: `Switch to ${FOLDER}`, exact: true }).click();
+  await expect(page.getByTestId("library-name")).toHaveText(FOLDER);
+  await expect
+    .poll(() => readFile(page, "Folder journal.md", FOLDER))
+    .toBe("# Folder journal\n\nSaved in the folder. Journaled before closing.");
+  await expect.poll(pendingJournals).toEqual([]);
+  expect(await listFiles(page)).toEqual(BROWSER_FILES);
+
+  await sidebar.getByRole("button", { name: "Folder journal", exact: true }).click();
+  await expect(page).toHaveURL(draftUrl);
+  await expect(editor).toContainText("Saved in the folder. Journaled before closing.");
+  await editor.press("ControlOrMeta+End");
+  await page.keyboard.type(" Still editable.");
+  await expect
+    .poll(() => readFile(page, "Folder journal.md", FOLDER))
+    .toBe("# Folder journal\n\nSaved in the folder. Journaled before closing. Still editable.");
+});

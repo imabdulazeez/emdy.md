@@ -205,6 +205,19 @@ export async function folderPermission(
   return handle.requestPermission(READ_WRITE);
 }
 
+export async function sameFolder(
+  a: FileSystemDirectoryHandle,
+  b: FileSystemDirectoryHandle,
+): Promise<boolean> {
+  if (a === b) return true;
+  if (typeof a.isSameEntry !== "function") return false;
+  try {
+    return await a.isSameEntry(b);
+  } catch {
+    return false;
+  }
+}
+
 export async function openFolderDirectory(
   handle: FileSystemDirectoryHandle,
   locks: Pick<LockManager, "request"> | undefined = globalThis.navigator?.locks,

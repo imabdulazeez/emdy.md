@@ -9,6 +9,8 @@ import {
   JOURNAL_KEY,
   clearJournal,
   isJournalEntry,
+  isJournalSnapshot,
+  parseJournal,
   readJournal,
   writeJournal,
 } from "./journal";
@@ -63,17 +65,80 @@ describe("pending-write journal", () => {
   });
 });
 
+describe("journal library identity", () => {
+  const doc = { id: "abc123", title: "A", text: "body", bases: [] };
+
+  it("records which library wrote the journal", () => {
+    writeJournal([doc], "folder:f1");
+    expect(JSON.parse(window.localStorage.getItem(JOURNAL_KEY)!)).toEqual({
+      library: "folder:f1",
+      documents: [doc],
+    });
+    expect(parseJournal(window.localStorage.getItem(JOURNAL_KEY))).toEqual({
+      library: "folder:f1",
+      documents: [doc],
+    });
+    expect(readJournal()).toEqual([doc]);
+  });
+
+  it("hands each library only the journals it wrote", () => {
+    const folder = `${JOURNAL_PREFIX}folder`;
+    const browser = `${JOURNAL_PREFIX}browser`;
+    writeJournal([doc], "folder:f1", folder);
+    writeJournal([{ ...doc, text: "browser" }], "opfs", browser);
+    expect(readJournals("folder:f1").map((item) => item.key)).toEqual([folder]);
+    expect(readJournals("opfs").map((item) => item.key)).toEqual([browser]);
+    expect(readJournals("folder:f2")).toEqual([]);
+    expect(readJournals("desktop:d1")).toEqual([]);
+    expect(
+      readJournals()
+        .map((item) => item.key)
+        .sort(),
+    ).toEqual([browser, folder].sort());
+  });
+
+  it("treats a journal written before libraries had identities as the default library's", () => {
+    const legacy = `${JOURNAL_PREFIX}legacy`;
+    window.localStorage.setItem(legacy, JSON.stringify([doc]));
+    expect(parseJournal(window.localStorage.getItem(legacy))).toEqual({
+      library: null,
+      documents: [doc],
+    });
+    expect(readJournal(legacy)).toEqual([doc]);
+    expect(readJournals("opfs").map((item) => item.key)).toEqual([legacy]);
+    expect(readJournals("desktop:d1").map((item) => item.key)).toEqual([legacy]);
+    expect(readJournals("folder:f1")).toEqual([]);
+  });
+
+  it("rejects a journal with a missing or malformed library", () => {
+    expect(parseJournal(JSON.stringify({ documents: [doc] }))).toBeNull();
+    expect(parseJournal(JSON.stringify({ library: "", documents: [doc] }))).toBeNull();
+    expect(parseJournal(JSON.stringify({ library: 3, documents: [doc] }))).toBeNull();
+    expect(parseJournal(JSON.stringify({ library: "opfs", documents: "x" }))).toBeNull();
+    expect(parseJournal(JSON.stringify({ library: "opfs", documents: [{ id: 1 }] }))).toBeNull();
+    expect(parseJournal("{not json")).toBeNull();
+    expect(parseJournal(null)).toBeNull();
+    const key = `${JOURNAL_PREFIX}x`;
+    expect(isJournalSnapshot({ key, value: JSON.stringify([doc]) })).toBe(true);
+    expect(
+      isJournalSnapshot({ key, value: JSON.stringify({ library: "opfs", documents: [doc] }) }),
+    ).toBe(true);
+    expect(isJournalSnapshot({ key, value: JSON.stringify({ documents: [doc] }) })).toBe(false);
+    expect(isJournalSnapshot({ key: "other", value: JSON.stringify([doc]) })).toBe(false);
+  });
+});
+
 describe("journal ownership and replay", () => {
   it("keeps independent journals and acknowledges only an unchanged snapshot", () => {
     const first = `${JOURNAL_PREFIX}first`;
     const second = `${JOURNAL_PREFIX}second`;
     const doc = { id: "abc123", title: "A", text: "first", bases: [] };
-    writeJournal([doc], first);
-    writeJournal([{ ...doc, text: "second" }], second);
+    writeJournal([doc], "opfs", first);
+    writeJournal([{ ...doc, text: "second" }], "opfs", second);
     const snapshot = readJournals().find((item) => item.key === first)!;
     clearJournal(second);
     expect(readJournal(first)).toEqual([doc]);
-    writeJournal([{ ...doc, text: "newer" }], first);
+    writeJournal([{ ...doc, text: "newer" }], "opfs", first);
     acknowledgeJournal(snapshot);
     expect(readJournal(first)[0].text).toBe("newer");
     acknowledgeJournal(readJournals().find((item) => item.key === first)!);
@@ -133,9 +198,9 @@ describe("journal ownership and replay", () => {
 it("includes existing recovery entries at the shared journal key", () => {
   const key = "emdy:workspace:pending";
   const entries = [{ id: "abc123", title: "A", text: "existing recovery", bases: [] }];
-  writeJournal(entries, key);
+  writeJournal(entries, "opfs", key);
   const snapshot = readJournals().find((item) => item.key === key)!;
-  expect(JSON.parse(snapshot.value)).toEqual(entries);
+  expect(JSON.parse(snapshot.value)).toEqual({ library: "opfs", documents: entries });
   clearJournal();
   expect(readJournal(key)).toEqual(entries);
   acknowledgeJournal(snapshot);

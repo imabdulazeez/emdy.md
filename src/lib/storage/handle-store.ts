@@ -1,6 +1,9 @@
+import { isLibraryIdentity } from "./library-identity";
+
 export interface FolderRecord {
   handle: FileSystemDirectoryHandle;
   active: boolean;
+  id?: string;
 }
 
 export interface HandleStore {
@@ -15,8 +18,9 @@ export const FOLDER_KEY = "library-folder";
 
 export function isFolderRecord(value: unknown): value is FolderRecord {
   if (typeof value !== "object" || value === null) return false;
-  const record = value as { handle?: unknown; active?: unknown };
+  const record = value as { handle?: unknown; active?: unknown; id?: unknown };
   if (typeof record.active !== "boolean") return false;
+  if (record.id !== undefined && !isLibraryIdentity(record.id)) return false;
   const handle = record.handle as { kind?: unknown; name?: unknown } | null | undefined;
   return (
     typeof handle === "object" &&
@@ -24,6 +28,11 @@ export function isFolderRecord(value: unknown): value is FolderRecord {
     handle.kind === "directory" &&
     typeof handle.name === "string"
   );
+}
+
+function storedRecord(record: FolderRecord): FolderRecord {
+  const { handle, active, id } = record;
+  return id === undefined ? { handle, active } : { handle, active, id };
 }
 
 export function createIndexedDbHandleStore(
@@ -78,9 +87,7 @@ export function createIndexedDbHandleStore(
       return isFolderRecord(value) ? value : null;
     },
     async write(record) {
-      await transact("readwrite", (store) =>
-        store.put({ handle: record.handle, active: record.active }, FOLDER_KEY),
-      );
+      await transact("readwrite", (store) => store.put(storedRecord(record), FOLDER_KEY));
     },
     async clear() {
       await transact("readwrite", (store) => store.delete(FOLDER_KEY));
@@ -93,7 +100,7 @@ export function createMemoryHandleStore(initial: FolderRecord | null = null): Ha
   return {
     read: async () => record,
     async write(next) {
-      record = { handle: next.handle, active: next.active };
+      record = storedRecord(next);
     },
     async clear() {
       record = null;

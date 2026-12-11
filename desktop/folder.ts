@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   mkdir,
   readdir,
@@ -12,7 +12,7 @@ import {
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { FileInfo } from "../src/lib/storage/directory";
-import type { FolderFailure, FolderResult } from "../src/lib/desktop/bridge";
+import type { FolderFailure, FolderResult, FolderSession } from "../src/lib/desktop/bridge";
 
 const MAX_SEGMENT_LENGTH = 255;
 const RETRY_IN_PLACE = new Set(["EPERM", "EACCES", "EBUSY"]);
@@ -31,7 +31,7 @@ export interface FolderAccessOptions {
 }
 
 export interface FolderAccess {
-  open: () => Promise<FolderResult<number>>;
+  open: () => Promise<FolderResult<FolderSession>>;
   ensure: (session: unknown, path: unknown) => Promise<FolderResult<null>>;
   list: (session: unknown, path: unknown) => Promise<FolderResult<FileInfo[]>>;
   stat: (session: unknown, path: unknown, name: unknown) => Promise<FolderResult<FileInfo>>;
@@ -154,6 +154,10 @@ function invalid(message: string): FolderFault {
   return new FolderFault("TypeError", message);
 }
 
+export function folderLibraryId(root: string): string {
+  return createHash("sha256").update(root).digest("hex").slice(0, 32);
+}
+
 function toInfo(name: string, size: number, mtimeMs: number): FileInfo {
   return { name, size, lastModified: Math.trunc(mtimeMs) };
 }
@@ -194,7 +198,7 @@ export function createFolderAccess(options: FolderAccessOptions): FolderAccess {
         }
         if (!info.isDirectory())
           throw new FolderFault("TypeMismatchError", `“${root}” is not a folder.`);
-        return options.session();
+        return { session: options.session(), library: folderLibraryId(root) };
       }),
     ensure: (session, path) =>
       settle("", async () => {

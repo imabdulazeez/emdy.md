@@ -37,6 +37,12 @@ describe("isFolderRecord", () => {
     expect(isFolderRecord({ handle: folder("Notes"), active: false })).toBe(true);
   });
 
+  it("accepts a stable library id and a record saved before ids existed", () => {
+    expect(isFolderRecord({ handle: folder("Notes"), active: true, id: "f1" })).toBe(true);
+    expect(isFolderRecord({ handle: folder("Notes"), active: true, id: "" })).toBe(false);
+    expect(isFolderRecord({ handle: folder("Notes"), active: true, id: 4 })).toBe(false);
+  });
+
   it("rejects anything else", () => {
     expect(isFolderRecord(null)).toBe(false);
     expect(isFolderRecord("Notes")).toBe(false);
@@ -61,6 +67,20 @@ describe("indexedDB handle store", () => {
     expect(await createIndexedDbHandleStore(factory).read()).toEqual({
       handle: folder("Notes"),
       active: false,
+    });
+  });
+
+  it("keeps the folder's library id", async () => {
+    const factory = new IDBFactory();
+    await createIndexedDbHandleStore(factory).write({
+      handle: folder("Notes"),
+      active: true,
+      id: "f1",
+    });
+    expect(await createIndexedDbHandleStore(factory).read()).toEqual({
+      handle: folder("Notes"),
+      active: true,
+      id: "f1",
     });
   });
 
@@ -105,6 +125,8 @@ describe("memory handle store", () => {
     expect(await store.read()).toBeNull();
     await store.write({ handle: folder("Notes"), active: true });
     expect(await store.read()).toEqual({ handle: folder("Notes"), active: true });
+    await store.write({ handle: folder("Notes"), active: false, id: "f1" });
+    expect(await store.read()).toEqual({ handle: folder("Notes"), active: false, id: "f1" });
     await store.clear();
     expect(await store.read()).toBeNull();
   });

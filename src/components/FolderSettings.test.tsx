@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { flush } from "solid-js";
 import { createMemoryBridge } from "~/lib/desktop/memory-bridge";
-import { createDesktopDirectory } from "~/lib/storage/desktop-directory";
+import { openDesktopLibrary } from "~/lib/storage/desktop-directory";
 import { createMemoryDirectory } from "~/lib/storage/directory";
 import { loadLibraryLocation, resetDesktopState } from "~/state/desktop";
 import { clearDocumentState, documents } from "~/state/document";
@@ -61,7 +61,7 @@ describe("FolderSettings", () => {
     const user = userEvent.setup();
     const first = createMemoryDirectory({ "Old.md": "# Old" });
     const bridge = createMemoryBridge(first);
-    restore = useLibraryDirectory(() => createDesktopDirectory(bridge, locks));
+    restore = useLibraryDirectory(() => openDesktopLibrary(bridge, locks));
     await startLibrary();
     flush();
     const next = createMemoryDirectory({ "New.md": "# New" });
