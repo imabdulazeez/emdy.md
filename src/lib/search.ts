@@ -7,6 +7,17 @@ export interface SearchExcerpt {
 export interface ContentMatch<T> {
   item: T;
   excerpt: SearchExcerpt;
+  count: number;
+}
+
+export interface MatchRange {
+  from: number;
+  to: number;
+}
+
+export interface EditorQuery {
+  search: string;
+  regexp: boolean;
 }
 
 export interface SearchResults<T> {
@@ -21,6 +32,7 @@ export interface Searchable {
 
 const CONTEXT_BEFORE = 24;
 const CONTEXT_AFTER = 80;
+export const MATCH_COUNT_CAP = 999;
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -38,6 +50,29 @@ export function matcher(query: string): RegExp | null {
   const normalized = normalizeQuery(query);
   if (!normalized) return null;
   return new RegExp(escapeRegExp(normalized).replace(/ /g, "\\s+"), "iu");
+}
+
+export function editorQuery(query: string): EditorQuery | null {
+  const normalized = normalizeQuery(query);
+  if (!normalized) return null;
+  if (!normalized.includes(" ")) return { search: normalized, regexp: false };
+  return { search: escapeRegExp(normalized).replace(/ /g, "\\s+"), regexp: true };
+}
+
+export function matchRanges(text: string, query: string, limit = Infinity): MatchRange[] {
+  const pattern = matcher(query);
+  if (!pattern || limit <= 0) return [];
+  const global = new RegExp(pattern.source, "giu");
+  const ranges: MatchRange[] = [];
+  for (const found of text.matchAll(global)) {
+    ranges.push({ from: found.index, to: found.index + found[0].length });
+    if (ranges.length >= limit) break;
+  }
+  return ranges;
+}
+
+export function matchCountLabel(count: number): string {
+  return count > MATCH_COUNT_CAP ? `${MATCH_COUNT_CAP}+` : String(count);
 }
 
 export function excerptAround(text: string, index: number, length: number): SearchExcerpt {
@@ -69,6 +104,7 @@ export function searchDocuments<T extends Searchable>(
       results.contents.push({
         item,
         excerpt: excerptAround(item.text, found.index, found[0].length),
+        count: matchRanges(item.text, query, MATCH_COUNT_CAP + 1).length,
       });
     }
   }

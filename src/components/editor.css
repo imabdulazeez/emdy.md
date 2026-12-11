@@ -763,6 +763,11 @@
   background: var(--color-selection);
 }
 
+.editor-host .cm-jump-flash {
+  background: var(--color-selection);
+  border-radius: 2px;
+}
+
 /* The @ and / menus: a popover of menu rows at the caret. */
 .editor-host .cm-tooltip.composer-menu {
   border: 1px solid var(--color-border);

@@ -14,6 +14,8 @@ import { getActiveFormats } from "~/lib/editor/format-state";
 import { livePreview } from "~/lib/editor/live-preview";
 import { readOutline } from "~/lib/editor/outline";
 import { followLinks, readOnlyPreview } from "~/lib/editor/follow-links";
+import { jumpHighlight, keepRangeInView, revealMatch } from "~/lib/editor/jump";
+import type { MatchRange } from "~/lib/search";
 import { tableCopyHandler } from "~/lib/editor/table-copy";
 import { previewRulers, sourceRulers } from "~/lib/editor/rulers";
 import { createEditorSession, type EditorSession } from "~/lib/editor/session";
@@ -39,6 +41,7 @@ import {
   type EditorApi,
 } from "~/state/editor-api";
 import { resetFormattingState, setActiveFormats } from "~/state/formatting";
+import { pendingReveal, takeReveal } from "~/state/jump";
 import { followLink, mentionSource } from "~/state/links";
 import { isEditable, isLivePreview, type LayoutMode } from "~/state/layout";
 import { showRulers } from "~/state/rulers";
@@ -188,6 +191,27 @@ export default function SourceEditor(props: EditorProps) {
     settleOnLine(editor, number);
   };
 
+  const settleOnRange = (editor: EditorView, range: MatchRange, frames = REVEAL_SETTLE_FRAMES) => {
+    requestAnimationFrame(() => {
+      if (view !== editor) return;
+      keepRangeInView(editor, range);
+      if (frames > 1) settleOnRange(editor, range, frames - 1);
+    });
+  };
+
+  const consumeReveal = (editor: EditorView) => {
+    if (!session) return;
+    const request = takeReveal(session.documentId());
+    if (!request) return;
+    if (untrack(isActive)) resetViewportState();
+    const range = revealMatch(editor, {
+      query: request.query,
+      occurrence: request.occurrence,
+      select: !editor.state.readOnly,
+    });
+    if (range) settleOnRange(editor, range);
+  };
+
   const syncPresentation = (editor: EditorView, keepPlace: boolean) => {
     const next = presentations[untrack(mode)];
     if (presentation.get(editor.state) === next) return;
@@ -229,6 +253,7 @@ export default function SourceEditor(props: EditorProps) {
           },
           mentions: mentionSource,
         }),
+        jumpHighlight,
         tableCopyHandler.of(copyMenu.open),
         EditorView.updateListener.of((update) => {
           if (update.heightChanged && !update.docChanged) keepAnchoredLine(update.view);
@@ -318,6 +343,7 @@ export default function SourceEditor(props: EditorProps) {
       registerEditorApi(api);
       if (takeEditorFocusRequest()) editor.focus();
     }
+    consumeReveal(editor);
 
     return () => {
       const focused = isFocusedEditor(api);
@@ -406,9 +432,14 @@ export default function SourceEditor(props: EditorProps) {
       }
       publishSelection(view.state);
       publishOutline();
+      consumeReveal(view);
     },
     { defer: true },
   );
+
+  createEffect(pendingReveal, (request) => {
+    if (request && view && session?.documentId() === request.documentId) consumeReveal(view);
+  });
 
   createEffect(
     () => documents().map((doc) => doc.id),

@@ -28,6 +28,7 @@ import { DESKTOP_BRIDGE_KEY, type DesktopPlatform } from "~/lib/desktop/bridge";
 import { createMemoryBridge, type MemoryBridge } from "~/lib/desktop/memory-bridge";
 import { resetThemeState } from "~/state/theme";
 import { resetNavigationState, view } from "~/state/navigation";
+import { pendingReveal, resetJumpState } from "~/state/jump";
 import {
   requestSearch,
   resetUiState,
@@ -83,6 +84,7 @@ afterEach(() => {
   resetWorkspaceState();
   resetDocumentState(TEST_DOCUMENTS);
   resetEditorApiState();
+  resetJumpState();
 });
 
 function mount() {
@@ -386,6 +388,55 @@ describe("AppSidebar", () => {
         "aria-current",
         "page",
       );
+    });
+
+    it("asks the editor to reveal the first match when a content result opens", async () => {
+      const user = userEvent.setup();
+      mount();
+      await user.type(searchBox(), "week");
+      await user.click(screen.getByRole("button", { name: "Reading list" }));
+      expect(activeDocumentId()).toBe("bbb222");
+      expect(pendingReveal()).toEqual({ documentId: "bbb222", query: "week", occurrence: 0 });
+    });
+
+    it("reveals the match when Enter opens a content result", async () => {
+      const user = userEvent.setup();
+      mount();
+      await user.type(searchBox(), "markdown{Enter}");
+      expect(pendingReveal()).toEqual({ documentId: "ccc333", query: "markdown", occurrence: 0 });
+    });
+
+    it("opens a title result without a reveal request", async () => {
+      const user = userEvent.setup();
+      mount();
+      await user.type(searchBox(), "ideas{Enter}");
+      expect(activeDocumentId()).toBe("ccc333");
+      expect(pendingReveal()).toBeNull();
+    });
+
+    it("opens a content match in the split pane on a split click", async () => {
+      const user = userEvent.setup();
+      flush(() => openDocument("aaa111"));
+      mount();
+      await user.type(searchBox(), "markdown");
+      const row = screen.getByRole("button", { name: "Project ideas" });
+      fireEvent.click(row, isMacPlatform() ? { metaKey: true } : { ctrlKey: true });
+      flush();
+      expect(activeDocumentId()).toBe("ccc333");
+      expect(splitLayout()).toEqual({ other: "aaa111", side: "right" });
+      expect(pendingReveal()).toEqual({ documentId: "ccc333", query: "markdown", occurrence: 0 });
+    });
+
+    it("shows how many times a document matches", async () => {
+      const user = userEvent.setup();
+      flush(() => saveDocumentText("ccc333", "week one, week two, week three"));
+      mount();
+      await user.type(searchBox(), "week");
+      const row = screen.getByRole("button", { name: "Project ideas" });
+      expect(row.querySelector("[data-match-count]")).toHaveTextContent("3");
+      expect(row.querySelector("[data-match-count]")).toHaveAttribute("title", "3 matches");
+      const single = screen.getByRole("button", { name: "Reading list" });
+      expect(single.querySelector("[data-match-count]")).toBeNull();
     });
 
     it("leaves Enter to the IME while composing", async () => {

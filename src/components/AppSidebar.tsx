@@ -4,7 +4,7 @@ import { desktopBridge, revealFileLabel } from "~/lib/desktop/bridge";
 import { getFocusable } from "~/lib/focus-trap";
 import { collapseElement } from "~/lib/motion";
 import { groupByRecency, sameSections } from "~/lib/recency";
-import { normalizeQuery, searchDocuments, type SearchExcerpt } from "~/lib/search";
+import { matchCountLabel, normalizeQuery, searchDocuments, type SearchExcerpt } from "~/lib/search";
 import {
   ariaKeyShortcuts,
   isMacPlatform,
@@ -27,6 +27,7 @@ import {
 } from "~/state/document";
 import { revealDocument } from "~/state/desktop";
 import { editorApi } from "~/state/editor-api";
+import { cancelReveal, requestReveal } from "~/state/jump";
 import { libraryStatus } from "~/state/library";
 import { closeSettings, openSettings, view } from "~/state/navigation";
 import { isOpenedFile, openedFileIds } from "~/state/opened-files";
@@ -76,6 +77,7 @@ import {
 interface DocumentItemProps {
   doc: DocumentListing;
   excerpt?: SearchExcerpt;
+  matchCount?: number;
   confirming: boolean;
   pinned: boolean;
   /** Opened from another folder: closing it leaves the file where it is. */
@@ -136,7 +138,18 @@ function DocumentItem(props: DocumentItemProps) {
               >
                 {(excerpt) => (
                   <span class="flex min-w-0 flex-1 flex-col">
-                    <span class="truncate">{props.doc.title}</span>
+                    <span class="flex min-w-0 items-baseline gap-2">
+                      <span class="min-w-0 flex-1 truncate">{props.doc.title}</span>
+                      <Show when={(props.matchCount ?? 0) > 1}>
+                        <span
+                          data-match-count=""
+                          class="shrink-0 text-[11px] text-text-faint tabular-nums"
+                          title={`${matchCountLabel(props.matchCount ?? 0)} matches`}
+                        >
+                          {matchCountLabel(props.matchCount ?? 0)}
+                        </span>
+                      </Show>
+                    </span>
                     <span data-excerpt class="truncate text-[11.5px] text-text-faint">
                       {excerpt().before}
                       <mark class="rounded-[3px] bg-selection text-text">{excerpt().match}</mark>
@@ -314,18 +327,28 @@ export default function AppSidebar() {
     if (sidebar.isMobile()) sidebar.setOpen(false);
   };
 
-  const open = (id: string, split = false) => {
+  const open = (id: string, split = false): boolean => {
     setPendingDelete(null);
     closeSettings();
-    if (split && !sidebar.isMobile() && openInSplit(id)) requestPaneFocus();
-    else {
+    let opened = false;
+    if (split && !sidebar.isMobile() && openInSplit(id)) {
+      requestPaneFocus();
+      opened = true;
+    } else {
       const otherPane = showsInOtherPane(id);
       if (openDocument(id)) {
+        opened = true;
         if (otherPane) requestPaneFocus();
         else editorApi()?.focus();
       }
     }
     closeOnMobile();
+    return opened;
+  };
+
+  const openMatch = (id: string, split = false) => {
+    requestReveal({ documentId: id, query: query(), occurrence: 0 });
+    if (!open(id, split)) cancelReveal(id);
   };
 
   const libraryReady = () => libraryStatus().kind === "ready";
@@ -420,8 +443,13 @@ export default function AppSidebar() {
   };
 
   const openFirstResult = () => {
-    const first = results().titles[0] ?? results().contents[0]?.item;
-    if (first) open(first.id);
+    const title = results().titles[0];
+    if (title) {
+      open(title.id);
+      return;
+    }
+    const content = results().contents[0];
+    if (content) openMatch(content.item.id);
   };
 
   const onSearchKeyDown = (event: KeyboardEvent) => {
@@ -437,15 +465,20 @@ export default function AppSidebar() {
     }
   };
 
-  const renderItem = (doc: () => DocumentListing, excerpt?: () => SearchExcerpt) => (
+  const renderItem = (
+    doc: () => DocumentListing,
+    excerpt?: () => SearchExcerpt,
+    matchCount?: () => number,
+  ) => (
     <DocumentItem
       doc={doc()}
       excerpt={excerpt?.()}
+      matchCount={matchCount?.()}
       confirming={pendingDelete() === doc().id}
       pinned={pinnedDocumentIds().includes(doc().id)}
       opened={isOpenedFile(doc().id)}
       removing={removing().has(doc().id)}
-      onOpen={open}
+      onOpen={excerpt ? openMatch : open}
       onRequestDelete={setPendingDelete}
       onTogglePin={(id, pin) => setPinned(id, pin, "[data-pin-action]")}
       onConfirmDelete={confirmDelete}
@@ -638,6 +671,7 @@ export default function AppSidebar() {
                             renderItem(
                               () => match().item,
                               () => match().excerpt,
+                              () => match().count,
                             )
                           }
                         </For>
