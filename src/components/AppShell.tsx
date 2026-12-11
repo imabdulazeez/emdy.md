@@ -31,7 +31,13 @@ import { closeSplit, isSplit, switchPane } from "~/state/split";
 import { peekSidebarCollapsed, setSidebarCollapsed, sidebarCollapsed } from "~/state/workspace";
 import { applyTheme, watchSystemTheme } from "~/state/theme";
 import { displayedAppearance, displayedColors } from "~/state/theme-draft";
-import { applyFontAttribute, documentFont } from "~/state/typography";
+import {
+  applyFontAttribute,
+  applyReadingAttributes,
+  documentFont,
+  readingWidth,
+  textSize,
+} from "~/state/typography";
 import {
   focusMode,
   requestEditorFocus,
@@ -212,6 +218,11 @@ export default function AppShell() {
   );
 
   createEffect(documentFont, (font) => applyFontAttribute(font));
+
+  createEffect(
+    () => ({ width: readingWidth(), size: textSize() }),
+    ({ width, size }) => applyReadingAttributes(width, size),
+  );
 
   createEffect(
     () => {

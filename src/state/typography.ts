@@ -43,3 +43,68 @@ export function applyFontAttribute(
 ): void {
   root.dataset.font = font;
 }
+
+export const READING_WIDTHS = ["narrow", "medium", "wide", "full"] as const;
+export type ReadingWidth = (typeof READING_WIDTHS)[number];
+
+export const READING_WIDTH_LABELS: Record<ReadingWidth, string> = {
+  narrow: "Narrow",
+  medium: "Medium",
+  wide: "Wide",
+  full: "Full",
+};
+
+export function isReadingWidth(value: unknown): value is ReadingWidth {
+  return typeof value === "string" && (READING_WIDTHS as readonly string[]).includes(value);
+}
+
+export const readingWidthPreference = definePreference<ReadingWidth>({
+  name: "reading-width",
+  label: "Reading width",
+  fallback: "wide",
+  parse: isReadingWidth,
+  control: { kind: "choice", options: READING_WIDTHS, labels: READING_WIDTH_LABELS },
+});
+
+export const readingWidth = readingWidthPreference.value;
+
+export function setReadingWidth(width: ReadingWidth): void {
+  readingWidthPreference.set(width);
+}
+
+export const TEXT_SIZES = ["small", "default", "large", "extra-large"] as const;
+export type TextSize = (typeof TEXT_SIZES)[number];
+
+export const TEXT_SIZE_LABELS: Record<TextSize, string> = {
+  small: "Small",
+  default: "Default",
+  large: "Large",
+  "extra-large": "Extra large",
+};
+
+export function isTextSize(value: unknown): value is TextSize {
+  return typeof value === "string" && (TEXT_SIZES as readonly string[]).includes(value);
+}
+
+export const textSizePreference = definePreference<TextSize>({
+  name: "text-size",
+  label: "Text size",
+  fallback: "default",
+  parse: isTextSize,
+  control: { kind: "choice", options: TEXT_SIZES, labels: TEXT_SIZE_LABELS },
+});
+
+export const textSize = textSizePreference.value;
+
+export function setTextSize(size: TextSize): void {
+  textSizePreference.set(size);
+}
+
+export function applyReadingAttributes(
+  width: ReadingWidth,
+  size: TextSize,
+  root: HTMLElement = document.documentElement,
+): void {
+  root.dataset.readingWidth = width;
+  root.dataset.textSize = size;
+}

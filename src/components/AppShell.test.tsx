@@ -27,6 +27,8 @@ import { layoutMode, resetLayoutState } from "~/state/layout";
 import { resetLibraryState, startLibrary, useLibraryDirectory } from "~/state/library";
 import { resetNavigationState, view } from "~/state/navigation";
 import { resetStatsState } from "~/state/stats";
+import { resetPreferences } from "~/state/preferences";
+import { setReadingWidth, setTextSize } from "~/state/typography";
 import { BUILT_IN_THEMES, DEFAULT_THEME } from "~/lib/themes/palettes";
 import { resetThemeState, selectTheme, setThemePreference } from "~/state/theme";
 import {
@@ -105,6 +107,8 @@ afterEach(() => {
   resetEditorApiState();
   resetWorkspaceState();
   delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.readingWidth;
+  delete document.documentElement.dataset.textSize;
   document.documentElement.removeAttribute("style");
   window.history.replaceState(null, "", "/");
   vi.restoreAllMocks();
@@ -819,6 +823,22 @@ describe("AppShell", () => {
     expect(document.documentElement.dataset.theme).toBe("light");
     flush(() => setThemePreference("dark"));
     expect(document.documentElement.dataset.theme).toBe("dark");
+  });
+
+  it("applies the reading width and text size to the document element", async () => {
+    await mount();
+    const root = document.documentElement;
+    expect(root).toHaveAttribute("data-reading-width", "wide");
+    expect(root).toHaveAttribute("data-text-size", "default");
+    flush(() => {
+      setReadingWidth("medium");
+      setTextSize("large");
+    });
+    expect(root).toHaveAttribute("data-reading-width", "medium");
+    expect(root).toHaveAttribute("data-text-size", "large");
+    flush(() => resetPreferences());
+    expect(root).toHaveAttribute("data-reading-width", "wide");
+    expect(root).toHaveAttribute("data-text-size", "default");
   });
 
   it("holds CSS transitions until the library has opened", async () => {

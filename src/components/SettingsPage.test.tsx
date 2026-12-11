@@ -10,6 +10,8 @@ import { layoutMode, resetLayoutState } from "~/state/layout";
 import { resetLibraryState, startLibrary, useLibraryDirectory } from "~/state/library";
 import { openSettings, resetNavigationState, view } from "~/state/navigation";
 import { resetThemeState, themePreference } from "~/state/theme";
+import { readingWidth, textSize } from "~/state/typography";
+import { resetPreferences } from "~/state/preferences";
 import { resetUiState, setSidebarOpen, sidebarOpen } from "~/state/ui";
 import SettingsPage, { REPOSITORY_URL } from "./SettingsPage";
 import { SidebarProvider } from "./ui/sidebar";
@@ -58,6 +60,21 @@ describe("SettingsPage", () => {
     expect(layoutMode()).toBe("reader");
     await user.click(within(prefs).getByRole("radio", { name: "Dark" }));
     expect(themePreference()).toBe("dark");
+  });
+
+  it("offers the reading width and text size choices", async () => {
+    const user = userEvent.setup();
+    mount();
+    const prefs = screen.getByRole("region", { name: "Preferences" });
+    const widths = within(prefs).getByRole("radiogroup", { name: "Reading width" });
+    expect(within(widths).getByRole("radio", { name: "Wide" })).toBeChecked();
+    await user.click(within(widths).getByRole("radio", { name: "Narrow" }));
+    expect(readingWidth()).toBe("narrow");
+    const sizes = within(prefs).getByRole("radiogroup", { name: "Text size" });
+    expect(within(sizes).getByRole("radio", { name: "Default" })).toBeChecked();
+    await user.click(within(sizes).getByRole("radio", { name: "Extra large" }));
+    expect(textSize()).toBe("extra-large");
+    flush(() => resetPreferences());
   });
 
   it("shows the library and storage sections and returns to the document", async () => {
