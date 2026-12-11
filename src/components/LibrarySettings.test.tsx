@@ -53,6 +53,22 @@ describe("LibrarySettings", () => {
     expect(directory.files()["Imported.md"]).toBe("one");
   });
 
+  it("imports several Markdown files chosen at once", async () => {
+    const user = userEvent.setup();
+    render(() => <LibrarySettings />);
+    const input = screen.getByLabelText<HTMLInputElement>("Import documents file");
+    await user.upload(input, [
+      new File(["# Plans\n\nnext week"], "Plans.md", { type: "text/markdown" }),
+      new File(["ünïcode"], "Ünïcode notes.markdown", { type: "text/markdown" }),
+    ]);
+    expect(await screen.findByRole("status")).toHaveTextContent("Imported 2 documents.");
+    expect(documents().map((doc) => doc.title)).toEqual(
+      expect.arrayContaining(["Plans", "Ünïcode notes"]),
+    );
+    expect(directory.files()["Plans.md"]).toBe("# Plans\n\nnext week");
+    expect(directory.files()["Ünïcode notes.md"]).toBe("ünïcode");
+  });
+
   it("reports a file that is not an export and can dismiss the message", async () => {
     const user = userEvent.setup();
     render(() => <LibrarySettings />);
