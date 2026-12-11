@@ -1,6 +1,6 @@
 import { createEffect, createSignal, flush, onCleanup, untrack } from "solid-js";
 import { desktopBridge } from "~/lib/desktop/bridge";
-import { downloadText } from "~/lib/download";
+import { downloadBlob, downloadText } from "~/lib/download";
 import {
   ARCHIVE_MIME_TYPE,
   archiveFilename,
@@ -13,7 +13,15 @@ import { createDesktopDirectory } from "~/lib/storage/desktop-directory";
 import { createOriginPrivateDirectory, type Directory } from "~/lib/storage/directory";
 import { clearJournal, writeJournal } from "~/lib/storage/journal";
 import { createLibrary, type Library, type LibraryRefresh } from "~/lib/storage/library";
-import { decodeMarkdown, importKind, markdownDocuments } from "~/lib/storage/markdown-files";
+import {
+  decodeMarkdown,
+  importKind,
+  libraryFilenames,
+  markdownDocuments,
+  type MarkdownFile,
+  ZIP_MIME_TYPE,
+  zipFilename,
+} from "~/lib/storage/markdown-files";
 import {
   addDocuments,
   deleteDocument,
@@ -51,7 +59,20 @@ export type ImportStatus =
 
 export const INVALID_ARCHIVE_MESSAGE = "This file isn’t an emdy export.";
 export const UNSUPPORTED_FILES_MESSAGE =
-  "Only Markdown files (.md, .markdown) and emdy exports can be imported.";
+  "Only Markdown files (.md, .markdown), zips of them, and emdy exports can be imported.";
+export const UNREADABLE_ZIP_MESSAGE = "This zip file couldn’t be read.";
+
+type ZipModule = typeof import("~/lib/storage/markdown-zip");
+
+let zipModule: Promise<ZipModule> | null = null;
+
+function loadZip(): Promise<ZipModule> {
+  zipModule ??= import("~/lib/storage/markdown-zip").catch((error: unknown) => {
+    zipModule = null;
+    throw error;
+  });
+  return zipModule;
+}
 
 const [status, setStatus] = createSignal<LibraryStatus>({ kind: "loading" });
 const [saveError, setSaveError] = createSignal<string | null>(null);
@@ -270,6 +291,43 @@ export async function downloadLibrary(): Promise<void> {
   downloadText(name, text, ARCHIVE_MIME_TYPE);
 }
 
+export interface LibraryZip {
+  name: string;
+  bytes: Uint8Array;
+}
+
+export async function exportLibraryZip(now: () => number = Date.now): Promise<LibraryZip> {
+  await flushLibrary();
+  const current = library;
+  const stamp = now();
+  const sources = untrack(documents)
+    .filter((doc) => !ownsDocument(doc.id))
+    .map((doc) => {
+      const entry = current?.entry(doc.id);
+      return {
+        title: doc.title,
+        text: doc.text,
+        file: entry?.file,
+        modified: entry?.modified ?? doc.modified,
+      };
+    });
+  const names = libraryFilenames(sources);
+  const { zipMarkdownFiles } = await loadZip();
+  const bytes = zipMarkdownFiles(
+    sources.map((source, index) => ({
+      name: names[index],
+      text: source.text,
+      modified: source.modified,
+    })),
+  );
+  return { name: zipFilename(stamp), bytes };
+}
+
+export async function downloadLibraryZip(): Promise<void> {
+  const { name, bytes } = await exportLibraryZip();
+  downloadBlob(name, new Blob([bytes as BlobPart], { type: ZIP_MIME_TYPE }));
+}
+
 export interface ImportBatch {
   documents: ArchiveDocument[];
   ignored: number;
@@ -303,6 +361,23 @@ export async function readImportFiles(
           files.length > 1 ? `“${name}” isn’t an emdy export.` : INVALID_ARCHIVE_MESSAGE,
         );
       documents.push(...archive.documents);
+    } else if (kind === "zip") {
+      const { unzipMarkdownFiles } = await loadZip();
+      let entries: MarkdownFile[];
+      try {
+        entries = unzipMarkdownFiles(new Uint8Array(await file.arrayBuffer()));
+      } catch {
+        throw new Error(
+          files.length > 1 ? `“${name}” couldn’t be read as a zip file.` : UNREADABLE_ZIP_MESSAGE,
+        );
+      }
+      documents.push(
+        ...markdownDocuments(
+          entries,
+          now,
+          documents.map((doc) => doc.id),
+        ),
+      );
     } else {
       ignored++;
     }

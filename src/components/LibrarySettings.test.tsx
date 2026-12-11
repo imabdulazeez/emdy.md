@@ -1,6 +1,7 @@
 import { render, screen } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { strFromU8, unzipSync } from "fflate";
 import { flush, Show } from "solid-js";
 import { serializeArchive } from "~/lib/storage/archive";
 import { createMemoryDirectory, type MemoryDirectory } from "~/lib/storage/directory";
@@ -125,7 +126,7 @@ describe("LibrarySettings", () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     try {
       render(() => <LibrarySettings />);
-      await user.click(screen.getByRole("button", { name: "Export all documents" }));
+      await user.click(screen.getByRole("button", { name: "Export as emdy archive (.json)" }));
       await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(1));
       const anchor = click.mock.contexts[0] as HTMLAnchorElement;
       expect(anchor.download).toMatch(/^emdy-\d{4}-\d{2}-\d{2}\.json$/);
@@ -135,6 +136,32 @@ describe("LibrarySettings", () => {
       };
       expect(archive.format).toBe("emdy-library");
       expect(archive.documents.map((doc) => doc.id)).toEqual(TEST_DOCUMENTS.map((doc) => doc.id));
+    } finally {
+      click.mockRestore();
+    }
+  });
+
+  it("downloads every document as a zip of Markdown files", async () => {
+    const user = userEvent.setup();
+    const blobs: Blob[] = [];
+    URL.createObjectURL = vi.fn((blob: Blob) => {
+      blobs.push(blob);
+      return "blob:emdy";
+    });
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    try {
+      render(() => <LibrarySettings />);
+      await user.click(screen.getByRole("button", { name: "Export as Markdown (.zip)" }));
+      await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+      const anchor = click.mock.contexts[0] as HTMLAnchorElement;
+      expect(anchor.download).toMatch(/^emdy-\d{4}-\d{2}-\d{2}\.zip$/);
+      expect(blobs[0].type).toBe("application/zip");
+      const entries = unzipSync(new Uint8Array(await blobs[0].arrayBuffer()));
+      expect(Object.keys(entries).sort()).toEqual(
+        TEST_DOCUMENTS.map((doc) => `${doc.title}.md`).sort(),
+      );
+      expect(strFromU8(entries["Reading list.md"])).toBe(TEST_DOCUMENTS[2].text);
     } finally {
       click.mockRestore();
     }

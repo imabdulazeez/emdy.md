@@ -1,3 +1,4 @@
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createRoot, flush } from "solid-js";
 import { parseArchive, serializeArchive } from "~/lib/storage/archive";
@@ -23,6 +24,7 @@ import {
   dismissImportStatus,
   downloadLibrary,
   exportLibrary,
+  exportLibraryZip,
   flushLibrary,
   importLibraryFile,
   importLibraryFiles,
@@ -37,6 +39,7 @@ import {
   startLibrary,
   trackLibrary,
   useLibraryDirectory,
+  UNREADABLE_ZIP_MESSAGE,
   UNSUPPORTED_FILES_MESSAGE,
   type TrackingWindow,
 } from "./library";
@@ -724,6 +727,65 @@ describe("export and import", () => {
     flush();
     expect(importStatus()).toEqual({ kind: "error", message: "“emdy.json” isn’t an emdy export." });
     expect(browser.files()).toEqual(before);
+  });
+
+  it("exports every library file into a zip named after the local day", async () => {
+    await storage();
+    await startLibrary();
+    flush();
+    track(trackingWindow());
+    flush();
+    flush(() => setDocText("# Welcome to emdy\n\nzipped body"));
+    await importLibraryFiles([
+      new File(["first"], "Café ☕ notes.md"),
+      new File(["second"], "Café ☕ notes.markdown"),
+    ]);
+    flush();
+    const stamp = new Date(2026, 8, 11, 23, 30).getTime();
+    const { name, bytes } = await exportLibraryZip(() => stamp);
+    expect(name).toBe("emdy-2026-09-11.zip");
+    const entries = unzipSync(bytes);
+    const files = currentLibrary()!.files();
+    expect(Object.keys(entries).sort()).toEqual([...files].sort());
+    expect(Object.keys(entries)).toContain("Café ☕ notes.md");
+    expect(Object.keys(entries)).toContain("Café ☕ notes 2.md");
+    expect(strFromU8(entries["Welcome to emdy.md"])).toBe("# Welcome to emdy\n\nzipped body");
+    expect(strFromU8(entries["Café ☕ notes 2.md"])).toBe("second");
+    expect(Object.keys(entries).some((entry) => entry.startsWith(".emdy"))).toBe(false);
+  });
+
+  it("imports the Markdown files inside a zip and skips the ones already here", async () => {
+    const browser = await storage();
+    await startLibrary();
+    flush();
+    const bytes = zipSync({
+      "Reading list.md": strToU8(TEST_DOCUMENTS[2].text),
+      "folder/Zipped ünïcode.md": strToU8("\uFEFFfrom the zip"),
+      "folder/photo.png": new Uint8Array([1, 2]),
+      ".emdy/index.json": strToU8("{}"),
+    });
+    await importLibraryFiles([
+      new File([bytes as BlobPart], "emdy-2026-09-11.zip", { type: "application/zip" }),
+    ]);
+    flush();
+    expect(importStatus()).toEqual({ kind: "imported", imported: 1, skipped: 1 });
+    expect(browser.files()["Zipped ünïcode.md"]).toBe("from the zip");
+    expect(browser.files()).not.toHaveProperty("photo.png");
+  });
+
+  it("reports a zip it cannot read", async () => {
+    await storage();
+    await startLibrary();
+    flush();
+    await importLibraryFiles([new File(["not a zip"], "broken.zip")]);
+    flush();
+    expect(importStatus()).toEqual({ kind: "error", message: UNREADABLE_ZIP_MESSAGE });
+    await importLibraryFiles([new File(["# A"], "A.md"), new File(["not a zip"], "broken.zip")]);
+    flush();
+    expect(importStatus()).toEqual({
+      kind: "error",
+      message: "“broken.zip” couldn’t be read as a zip file.",
+    });
   });
 
   it("does nothing for an empty selection", async () => {

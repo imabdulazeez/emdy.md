@@ -4,13 +4,16 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import ImportInput from "./ImportInput";
 
 describe("ImportInput", () => {
-  it("renders a hidden file input that accepts Markdown files and JSON exports", () => {
+  it("renders a hidden file input that accepts Markdown files, zips, and JSON exports", () => {
     let input: HTMLInputElement | undefined;
     render(() => <ImportInput ref={(el) => (input = el)} />);
     const field = screen.getByLabelText("Import documents file");
     expect(field).toBe(input);
     expect(field).toHaveAttribute("type", "file");
-    expect(field).toHaveAttribute("accept", ".json,application/json,.md,.markdown,text/markdown");
+    expect(field).toHaveAttribute(
+      "accept",
+      ".json,application/json,.md,.markdown,text/markdown,.zip,application/zip",
+    );
     expect(field).toHaveAttribute("multiple");
     expect(field).toHaveClass("hidden");
     expect(field).toHaveAttribute("tabindex", "-1");

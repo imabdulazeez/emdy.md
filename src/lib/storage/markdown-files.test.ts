@@ -5,8 +5,11 @@ import {
   decodeMarkdown,
   IMPORT_ACCEPT,
   importKind,
+  isMarkdownEntry,
+  libraryFilenames,
   markdownDocuments,
   stripByteOrderMark,
+  zipFilename,
 } from "./markdown-files";
 
 describe("importKind", () => {
@@ -26,10 +29,18 @@ describe("importKind", () => {
     expect(importKind("photo.png", "image/png")).toBeNull();
     expect(importKind("notes.txt")).toBeNull();
     expect(importKind(".md")).toBeNull();
+    expect(importKind(".zip")).toBeNull();
+  });
+
+  it("recognizes zip files of Markdown", () => {
+    expect(importKind("emdy-2026-01-02.zip")).toBe("zip");
+    expect(importKind("Notes.ZIP", "application/zip")).toBe("zip");
   });
 
   it("lists every accepted type for the file picker", () => {
-    expect(IMPORT_ACCEPT).toBe(".json,application/json,.md,.markdown,text/markdown");
+    expect(IMPORT_ACCEPT).toBe(
+      ".json,application/json,.md,.markdown,text/markdown,.zip,application/zip",
+    );
   });
 });
 
@@ -97,5 +108,52 @@ describe("baseName", () => {
     expect(baseName("a/b/Note.md")).toBe("Note.md");
     expect(baseName("a\\b\\Note.md")).toBe("Note.md");
     expect(baseName("Note.md")).toBe("Note.md");
+  });
+});
+
+describe("isMarkdownEntry", () => {
+  it("accepts Markdown files at any depth", () => {
+    expect(isMarkdownEntry("Note.md")).toBe(true);
+    expect(isMarkdownEntry("folder/sub/Note.markdown")).toBe(true);
+  });
+
+  it("skips folders, hidden files, metadata, and other files", () => {
+    expect(isMarkdownEntry("folder/")).toBe(false);
+    expect(isMarkdownEntry(".emdy/index.json")).toBe(false);
+    expect(isMarkdownEntry(".hidden.md")).toBe(false);
+    expect(isMarkdownEntry("folder/.secret/Note.md")).toBe(false);
+    expect(isMarkdownEntry("__MACOSX/._Note.md")).toBe(false);
+    expect(isMarkdownEntry("photo.png")).toBe(false);
+    expect(isMarkdownEntry("")).toBe(false);
+  });
+});
+
+describe("libraryFilenames", () => {
+  it("keeps each document's own library file name", () => {
+    expect(
+      libraryFilenames([
+        { title: "Welcome", file: "Welcome.md" },
+        { title: "Welcome", file: "Welcome 2.md" },
+        { title: "Notes", file: "Notes.markdown" },
+      ]),
+    ).toEqual(["Welcome.md", "Welcome 2.md", "Notes.markdown"]);
+  });
+
+  it("names documents without a file, or with a clashing one, after their titles", () => {
+    expect(
+      libraryFilenames([
+        { title: "Plan", file: "Plan.md" },
+        { title: "Plan" },
+        { title: "Other", file: "plan.MD" },
+        { title: "a/b: c?" },
+      ]),
+    ).toEqual(["Plan.md", "Plan 2.md", "Other.md", "ab c.md"]);
+  });
+});
+
+describe("zipFilename", () => {
+  it("names the zip after the local export date", () => {
+    expect(zipFilename(new Date(2026, 0, 2, 23, 59).getTime())).toBe("emdy-2026-01-02.zip");
+    expect(zipFilename(new Date(2026, 11, 31, 0, 1).getTime())).toBe("emdy-2026-12-31.zip");
   });
 });
