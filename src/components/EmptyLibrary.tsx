@@ -41,7 +41,7 @@ export default function EmptyLibrary(props: EmptyLibraryProps) {
           e
         </span>
         <div class="flex flex-col gap-1.5">
-          <h1 id="empty-library-title" class="text-[17px] font-bold tracking-tight">
+          <h1 id="empty-library-title" class="text-prose font-bold tracking-tight">
             Welcome to emdy
           </h1>
           <Show

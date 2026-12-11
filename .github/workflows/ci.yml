@@ -43,6 +43,9 @@ jobs:
       - name: Format, lint and type check
         run: pnpm exec vp check
 
+      - name: Tailwind class lint
+        run: pnpm exec tailwint
+
       - name: Unit and component tests
         run: pnpm exec vp test
 

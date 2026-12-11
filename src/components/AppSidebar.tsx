@@ -120,7 +120,7 @@ function DocumentItem(props: DocumentItemProps) {
               aria-current={active() ? "page" : undefined}
               aria-label={props.doc.title}
               class={cn(
-                "h-9 rounded-[10px] px-3 data-[active=true]:shadow-none group-has-[[data-sidebar=menu-action]]/menu-item:pr-14",
+                "h-9 rounded-[10px] px-3 data-[active=true]:shadow-none group-has-data-[sidebar=menu-action]/menu-item:pr-14",
                 props.excerpt && "h-auto min-h-9 py-1.5",
               )}
               onClick={(event) => props.onOpen(props.doc.id, isSplitClick(event, mac))}
@@ -540,7 +540,7 @@ export default function AppSidebar() {
   return (
     <Sidebar aria-label="Sidebar">
       <SidebarHeader
-        class="relative h-[3.75rem] shrink-0 flex-row items-center gap-2 pr-3 pl-5 desktop-mac:pl-[var(--traffic-light-inset,6rem)]"
+        class="relative h-15 shrink-0 flex-row items-center gap-2 pr-3 pl-5 desktop-mac:pl-(--traffic-light-inset,6rem)"
         data-window-drag
       >
         <Logo class="size-6" />

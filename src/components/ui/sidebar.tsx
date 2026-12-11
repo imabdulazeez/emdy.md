@@ -149,7 +149,7 @@ export function Sidebar(props: SidebarProps) {
           data-state="expanded"
           data-side={side()}
           class={cn(
-            "group sidebar-mobile fixed inset-y-0 z-50 flex flex-col bg-canvas text-text shadow-[var(--shadow-pop)]",
+            "group sidebar-mobile fixed inset-y-0 z-50 flex flex-col bg-canvas text-text shadow-(--shadow-pop)",
             side() === "left" ? "left-0" : "right-0",
             props.class,
           )}
@@ -280,7 +280,7 @@ export function SidebarMenuButton(props: SidebarMenuButtonProps) {
         "hover:bg-hover hover:text-text disabled:pointer-events-none disabled:opacity-50",
         "data-[active=true]:bg-surface data-[active=true]:text-text data-[active=true]:shadow-lift",
         "[&>svg]:size-4 [&>svg]:shrink-0 [&>span]:truncate",
-        "group-has-[[data-sidebar=menu-action]]/menu-item:pr-8",
+        "group-has-data-[sidebar=menu-action]/menu-item:pr-8",
         props.class,
       )}
       {...rest}
