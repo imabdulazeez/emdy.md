@@ -93,6 +93,12 @@ describe("mergeDocuments", () => {
     { id: "same01", title: "Same", text: "same text" },
   ];
 
+  it("re-mints an incoming id that is reserved by the trash", () => {
+    const plan = mergeDocuments(existing, [doc({ id: "gone01" })], ["gone01"]);
+    expect(plan.added).toHaveLength(1);
+    expect(plan.added[0].id).not.toBe("gone01");
+  });
+
   it("keeps free ids, skips exact duplicates, and re-mints colliding ids", () => {
     const plan = mergeDocuments(existing, [
       doc({ id: "same01", title: "Same", text: "same text" }),

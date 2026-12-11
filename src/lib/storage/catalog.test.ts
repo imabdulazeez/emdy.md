@@ -271,4 +271,13 @@ describe("reconcile", () => {
     expect(result.added[0].id).not.toBe("abc123");
     expect(result.added[0].created).toBeGreaterThan(0);
   });
+  it("keeps reserved ids such as trashed documents out of new files", async () => {
+    const dir = createMemoryDirectory({ "New.md": "fresh" });
+    const reserved = Array.from(
+      { length: 50 },
+      (_, index) => `res${String(index).padStart(3, "0")}`,
+    );
+    const result = await reconcile([], await dir.list(), { read: dir.read, now: 99, reserved });
+    expect(reserved).not.toContain(result.added[0].id);
+  });
 });

@@ -5,6 +5,7 @@ import { seedDirectory } from "./fixtures";
 import { hashText } from "./hash";
 import { JOURNAL_PREFIX, clearJournal, readJournals, writeJournal } from "./journal";
 import { TRANSACTION_FILE } from "./transaction";
+import { parseTrash, TRASH_DIRECTORY, TRASH_FILE, TRASH_RETENTION_MS } from "./trash";
 import { LIBRARY_WRITE_DELAY_MS, createLibrary, type LibraryRefresh } from "./library";
 
 const SEEDS = [
@@ -25,6 +26,11 @@ afterEach(() => {
 const catalogOf = (dir: ReturnType<typeof createMemoryDirectory>) =>
   parseCatalog(dir.childDirectory(CATALOG_DIRECTORY)?.files()[CATALOG_FILE] ?? null);
 
+const trashFiles = (dir: MemoryDirectory) =>
+  dir.childDirectory(CATALOG_DIRECTORY)?.childDirectory(TRASH_DIRECTORY)?.files() ?? {};
+
+const manifestOf = (dir: MemoryDirectory) => parseTrash(trashFiles(dir)[TRASH_FILE] ?? null);
+
 describe("library loading", () => {
   it("opens an empty directory as an empty library and writes only an empty catalog", async () => {
     const dir = createMemoryDirectory({}, () => 7);
@@ -33,6 +39,8 @@ describe("library loading", () => {
     expect(dir.files()).toEqual({});
     expect(catalogOf(dir)?.documents).toEqual([]);
     expect(library.files()).toEqual([]);
+    expect(trashFiles(dir)).toEqual({});
+    expect(library.trash()).toEqual([]);
   });
 
   it("opens the files a directory already holds and reopens it empty once they are removed", async () => {
@@ -145,7 +153,7 @@ describe("library saving", () => {
     expect(dir.files()["Moved.md"]).toBe("# Welcome");
   });
 
-  it("removes files and forgets pending edits for deleted documents", async () => {
+  it("moves deleted documents into the trash with their unsaved edits instead of writing them back", async () => {
     const dir = await seeded();
     const library = createLibrary(dir, { writeDelayMs: 1 });
     await library.load();
@@ -156,6 +164,8 @@ describe("library saving", () => {
     expect(Object.keys(dir.files())).toEqual(["Second note.md"]);
     expect(catalogOf(dir)?.documents.map((entry) => entry.id)).toEqual(["second"]);
     expect(library.files()).toEqual(["Second note.md"]);
+    expect(trashFiles(dir)["welcom.md"]).toBe("unsaved");
+    expect(library.trash().map((item) => item.id)).toEqual(["welcom"]);
   });
 
   it("records a recoverable transaction before files, then publishes a catalog with the observed file times", async () => {
@@ -701,5 +711,218 @@ describe("library import", () => {
     expect(result.skipped).toBe(1);
     expect(result.added.map((doc) => doc.file)).toEqual(["Fresh.md"]);
     expect(Object.keys(dir.files()).sort()).toEqual(["Fresh.md", "Second note.md", "Welcome.md"]);
+  });
+});
+
+describe("library trash", () => {
+  it("moves a deleted file into the trash and restores it under the same id, title, file, and icon", async () => {
+    let clock = 1_000;
+    const dir = await seeded(() => clock);
+    const refreshes: LibraryRefresh[] = [];
+    const trashes: string[][] = [];
+    const library = createLibrary(dir, {
+      now: () => clock,
+      onRefresh: (result) => refreshes.push(result),
+      onTrash: (items) => trashes.push(items.map((item) => item.id)),
+    });
+    await library.load();
+    library.save({
+      id: "welcom",
+      title: "Welcome",
+      text: "# Welcome",
+      icon: { kind: "emoji", emoji: "📝" },
+    });
+    await library.flush();
+    clock = 2_000;
+    library.remove("welcom", { pinned: true });
+    await library.flush();
+    expect(dir.files()).toEqual({ "Second note.md": "# Second" });
+    expect(trashFiles(dir)["welcom.md"]).toBe("# Welcome");
+    expect(manifestOf(dir)).toEqual([
+      expect.objectContaining({
+        id: "welcom",
+        title: "Welcome",
+        file: "Welcome.md",
+        trashFile: "welcom.md",
+        deletedAt: 2_000,
+        pinned: true,
+        icon: { kind: "emoji", emoji: "📝" },
+      }),
+    ]);
+    expect(library.entry("welcom")).toBeUndefined();
+
+    const restored = await library.restore("welcom");
+    expect(restored).toMatchObject({
+      id: "welcom",
+      title: "Welcome",
+      file: "Welcome.md",
+      text: "# Welcome",
+      icon: { kind: "emoji", emoji: "📝" },
+    });
+    expect(dir.files()["Welcome.md"]).toBe("# Welcome");
+    expect(trashFiles(dir)["welcom.md"]).toBeUndefined();
+    expect(manifestOf(dir)).toEqual([]);
+    expect(library.trash()).toEqual([]);
+    expect(refreshes.at(-1)?.added.map((doc) => doc.id)).toEqual(["welcom"]);
+    expect(trashes).toEqual([["welcom"], []]);
+    const reopened = await createLibrary(dir).load();
+    expect(reopened.find((doc) => doc.id === "welcom")).toMatchObject({
+      file: "Welcome.md",
+      icon: { kind: "emoji", emoji: "📝" },
+    });
+  });
+
+  it("restores beside a document that took the name meanwhile with a numbered file", async () => {
+    const dir = await seeded();
+    const library = createLibrary(dir);
+    await library.load();
+    library.remove("welcom");
+    await library.flush();
+    library.save({ id: "newone", title: "Welcome", text: "# A new welcome" });
+    await library.flush();
+    const restored = await library.restore("welcom");
+    expect(restored).toMatchObject({ id: "welcom", title: "Welcome", file: "Welcome 2.md" });
+    expect(dir.files()).toEqual({
+      "Welcome.md": "# A new welcome",
+      "Welcome 2.md": "# Welcome",
+      "Second note.md": "# Second",
+    });
+  });
+
+  it("mints a new id when the trashed id is in use again", async () => {
+    const dir = await seeded();
+    const library = createLibrary(dir);
+    await library.load();
+    library.remove("welcom");
+    await library.flush();
+    library.save({ id: "welcom", title: "Reused", text: "# Reused" });
+    await library.flush();
+    const restored = await library.restore("welcom");
+    expect(restored?.id).not.toBe("welcom");
+    expect(restored).toMatchObject({ title: "Welcome", text: "# Welcome" });
+    expect(library.entry("welcom")?.title).toBe("Reused");
+  });
+
+  it("trashes a document deleted before its first write reached the folder", async () => {
+    const dir = await seeded();
+    const library = createLibrary(dir, { writeDelayMs: 10_000 });
+    await library.load();
+    library.save({ id: "draft1", title: "Draft", text: "# Draft" });
+    library.remove("draft1");
+    await library.flush();
+    expect(dir.files()["Draft.md"]).toBeUndefined();
+    expect(trashFiles(dir)["draft1.md"]).toBe("# Draft");
+    expect(await library.restore("draft1")).toMatchObject({ id: "draft1", file: "Draft.md" });
+  });
+
+  it("never lists trashed files as documents and keeps their ids out of new files", async () => {
+    const dir = await seeded();
+    const library = createLibrary(dir);
+    await library.load();
+    library.remove("welcom");
+    await library.flush();
+    const reopened = createLibrary(dir);
+    const docs = await reopened.load();
+    expect(docs.map((doc) => doc.id)).toEqual(["second"]);
+    expect(reopened.trash().map((item) => item.id)).toEqual(["welcom"]);
+    expect((await reopened.refresh(() => undefined)).added).toEqual([]);
+  });
+
+  it("does not let a journaled edit resurrect a trashed document", async () => {
+    const dir = await seeded();
+    const library = createLibrary(dir);
+    await library.load();
+    library.remove("welcom");
+    await library.flush();
+    writeJournal(
+      [{ id: "welcom", title: "Welcome", text: "journaled", bases: [hashText("# Welcome")] }],
+      `${JOURNAL_PREFIX}trash`,
+    );
+    const reopened = createLibrary(dir, { recoverJournals: true });
+    const docs = await reopened.load();
+    expect(docs.map((doc) => doc.id)).toEqual(["second"]);
+    expect(dir.files()).toEqual({ "Second note.md": "# Second" });
+    expect(readJournals()).toEqual([]);
+  });
+
+  it("purges chosen items, empties the trash, and removes their files", async () => {
+    const dir = await seeded();
+    const library = createLibrary(dir);
+    await library.load();
+    library.remove("welcom");
+    library.remove("second");
+    await library.flush();
+    expect(Object.keys(trashFiles(dir)).sort()).toEqual(["index.json", "second.md", "welcom.md"]);
+    expect(await library.purge(["welcom", "absent"])).toEqual(["welcom"]);
+    expect(Object.keys(trashFiles(dir)).sort()).toEqual(["index.json", "second.md"]);
+    expect(await library.restore("welcom")).toBeNull();
+    expect(await library.purge()).toEqual(["second"]);
+    expect(trashFiles(dir)).toEqual({ [TRASH_FILE]: expect.any(String) });
+    expect(library.trash()).toEqual([]);
+    expect(await library.purge()).toEqual([]);
+  });
+
+  it("purges items older than the retention period when it loads", async () => {
+    let clock = 1_000;
+    const dir = await seeded(() => clock);
+    const library = createLibrary(dir, { now: () => clock });
+    await library.load();
+    library.remove("welcom");
+    await library.flush();
+    clock = 5_000;
+    library.remove("second");
+    await library.flush();
+    clock = 1_000 + TRASH_RETENTION_MS;
+    const reopened = createLibrary(dir, { now: () => clock });
+    await reopened.load();
+    expect(reopened.trash().map((item) => item.id)).toEqual(["second"]);
+    expect(Object.keys(trashFiles(dir)).sort()).toEqual(["index.json", "second.md"]);
+  });
+
+  it("finishes an interrupted move into the trash when it next loads", async () => {
+    const dir = await seeded();
+    const library = createLibrary(dir);
+    await library.load();
+    const metadata = dir.childDirectory(CATALOG_DIRECTORY)!;
+    const writeMetadata = metadata.write;
+    metadata.write = async (name, text) => {
+      if (name === CATALOG_FILE) throw new Error("write failed");
+      await writeMetadata(name, text);
+    };
+    library.remove("welcom");
+    await expect(library.flush()).rejects.toThrow("write failed");
+    metadata.write = writeMetadata;
+    const reopened = createLibrary(dir);
+    expect((await reopened.load()).map((doc) => doc.id)).toEqual(["second"]);
+    expect(reopened.trash().map((item) => item.id)).toEqual(["welcom"]);
+    expect(trashFiles(dir)["welcom.md"]).toBe("# Welcome");
+    expect(metadata.files()[TRANSACTION_FILE]).toBeUndefined();
+  });
+
+  it("adopts trash files whose manifest entry was lost", async () => {
+    const dir = await seeded();
+    const library = createLibrary(dir);
+    await library.load();
+    library.remove("welcom");
+    await library.flush();
+    dir.childDirectory(CATALOG_DIRECTORY)!.childDirectory(TRASH_DIRECTORY)!.drop(TRASH_FILE);
+    const reopened = createLibrary(dir);
+    await reopened.load();
+    expect(reopened.trash()).toEqual([expect.objectContaining({ id: "welcom", title: "Welcome" })]);
+    expect(manifestOf(dir)?.map((item) => item.id)).toEqual(["welcom"]);
+  });
+
+  it("re-mints an imported id that belongs to a trashed document", async () => {
+    const dir = await seeded();
+    const library = createLibrary(dir);
+    await library.load();
+    library.remove("welcom");
+    await library.flush();
+    const result = await library.import([
+      { id: "welcom", title: "Imported", text: "# Imported", created: 1, modified: 1 },
+    ]);
+    expect(result.added).toHaveLength(1);
+    expect(result.added[0].id).not.toBe("welcom");
+    expect((await library.restore("welcom"))?.id).toBe("welcom");
   });
 });

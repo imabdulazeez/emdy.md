@@ -99,8 +99,9 @@ const signatureOf = (doc: { title: string; text: string }) => `${doc.title}\n${h
 export function mergeDocuments(
   existing: readonly { id: string; title: string; text: string }[],
   incoming: readonly ArchiveDocument[],
+  reserved: Iterable<string> = [],
 ): MergePlan {
-  const ids = new Set(existing.map((doc) => doc.id));
+  const ids = new Set([...existing.map((doc) => doc.id), ...reserved]);
   const signatures = new Set(existing.map(signatureOf));
   const added: ArchiveDocument[] = [];
   let skipped = 0;
