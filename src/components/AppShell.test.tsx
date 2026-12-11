@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { flush } from "solid-js";
@@ -580,11 +580,14 @@ describe("AppShell", () => {
     expect(focusMode()).toBe(false);
   });
 
-  it("starts the render worker once idle, so export works after going offline", async () => {
+  it("leaves the render worker to the export menu instead of starting it at startup", async () => {
     vi.mocked(getRenderClient).mockClear();
     await mount();
     expect(layoutMode()).toBe("editor");
-    await vi.waitFor(() => expect(getRenderClient).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(getRenderClient).not.toHaveBeenCalled();
+    fireEvent.focusIn(screen.getByRole("button", { name: "Export" }));
+    expect(getRenderClient).toHaveBeenCalledTimes(1);
   });
 
   it("lets Escape close an open @ or / menu without leaving focus mode", async () => {

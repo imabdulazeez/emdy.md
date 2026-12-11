@@ -3,7 +3,6 @@ import { runWhenIdle } from "~/lib/debounce";
 import { desktopBridge } from "~/lib/desktop/bridge";
 import { hasOpenComposerMenu } from "~/lib/editor/composer";
 import { matchesMediaQuery, MOBILE_MEDIA_QUERY } from "~/lib/media";
-import { getRenderClient } from "~/lib/preview/render-client";
 import { startPersistenceSync } from "~/lib/storage/persisted";
 import {
   handleGlobalShortcut,
@@ -109,7 +108,6 @@ export default function AppShell() {
 
   onSettled(() => {
     if (!currentLibrary()) void startLibrary();
-    const cancelRenderWarmup = runWhenIdle(() => void getRenderClient());
     const stopPersistence = startPersistenceSync(window);
     const stopDesktopSync = startDesktopSync();
     const stopThemeWatch = watchSystemTheme(window);
@@ -175,7 +173,6 @@ export default function AppShell() {
     });
 
     return () => {
-      cancelRenderWarmup();
       stopPersistence();
       stopDesktopSync();
       stopThemeWatch();
