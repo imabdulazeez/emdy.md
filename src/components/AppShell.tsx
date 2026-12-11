@@ -15,7 +15,7 @@ import {
 import { pageTitle } from "~/lib/title";
 import { holdTransitions } from "~/lib/transitions";
 import { startDesktopSync } from "~/state/desktop";
-import { createDocument, docText, hasDocuments, title } from "~/state/document";
+import { createDocument, docText, documents, hasDocuments, title } from "~/state/document";
 import { layoutMode, setLayoutMode } from "~/state/layout";
 import {
   currentLibrary,
@@ -26,6 +26,7 @@ import {
 } from "~/state/library";
 import { closeSettings, startHistorySync, toggleSettings, view } from "~/state/navigation";
 import { updateStatsFromText } from "~/state/stats";
+import { indexTags } from "~/state/tags";
 import { cn } from "~/lib/utils";
 import { closeSplit, isSplit, switchPane } from "~/state/split";
 import { applyTheme, watchSystemTheme } from "~/state/theme";
@@ -213,6 +214,8 @@ export default function AppShell() {
     const cancel = runWhenIdle(() => updateStatsFromText(text));
     return cancel;
   });
+
+  createEffect(documents, (list) => runWhenIdle(() => indexTags(list)));
 
   return (
     <SidebarProvider

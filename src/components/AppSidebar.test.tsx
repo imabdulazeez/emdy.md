@@ -27,6 +27,7 @@ import { applyOpenedFiles, isOpenedFile } from "~/state/opened-files";
 import { DESKTOP_BRIDGE_KEY, type DesktopPlatform } from "~/lib/desktop/bridge";
 import { createMemoryBridge, type MemoryBridge } from "~/lib/desktop/memory-bridge";
 import { resetThemeState } from "~/state/theme";
+import { indexTags, resetTagState, setTagFilter, tagFilter } from "~/state/tags";
 import { resetNavigationState, view } from "~/state/navigation";
 import {
   requestSearch,
@@ -81,6 +82,7 @@ afterEach(() => {
   resetThemeState();
   resetUiState();
   resetWorkspaceState();
+  resetTagState();
   resetDocumentState(TEST_DOCUMENTS);
   resetEditorApiState();
 });
@@ -1126,6 +1128,109 @@ describe("AppSidebar deletion motion", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(deleteDocument).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("AppSidebar tag filter", () => {
+  const docs = [
+    { id: "aaa111", title: "Plan", text: "#work and #Project/alpha", modified: daysAgo(0) },
+    { id: "bbb222", title: "Diary", text: "#home notes", modified: daysAgo(0) },
+    {
+      id: "ccc333",
+      title: "Budget",
+      text: "---\ntags: [work]\n---\nnumbers",
+      modified: daysAgo(0),
+    },
+    { id: "ddd444", title: "Loose", text: "nothing here", modified: daysAgo(0) },
+  ];
+
+  beforeEach(() => {
+    flush(() => loadDocuments(docs));
+    flush(() => indexTags(documents()));
+  });
+
+  const tagButton = (name: RegExp) => screen.getByRole("button", { name });
+  const chip = () => screen.queryByRole("group", { name: "Tag filter" });
+
+  it("lists the library's tags below the documents", () => {
+    mount();
+    const tags = screen.getByRole("list", { name: "Tags" });
+    expect(
+      within(tags)
+        .getAllByRole("button", { pressed: false })
+        .map((button) => button.getAttribute("aria-label")),
+    ).toEqual(["#home, 1 document", "#Project, 1 document", "#work, 2 documents"]);
+    expect(screen.getByRole("navigation", { name: "Main" })).toContainElement(tags);
+  });
+
+  it("filters the documents to a selected tag and restores them when cleared", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(tagButton(/^#work,/));
+    expect(documentNames()).toEqual(["Plan", "Budget"]);
+    expect(chip()).toHaveTextContent("work");
+    await user.click(screen.getByRole("button", { name: "Clear tag filter #work" }));
+    expect(tagFilter()).toBeNull();
+    expect(chip()).toBeNull();
+    expect(documentNames()).toEqual(["Plan", "Diary", "Budget", "Loose"]);
+    expect(screen.getByRole("searchbox", { name: "Search documents" })).toHaveFocus();
+  });
+
+  it("includes documents tagged with a child of the selected tag", () => {
+    flush(() => setTagFilter("project"));
+    mount();
+    expect(documentNames()).toEqual(["Plan"]);
+  });
+
+  it("combines the filter with search", async () => {
+    const user = userEvent.setup();
+    flush(() => setTagFilter("work"));
+    mount();
+    await user.type(screen.getByRole("searchbox", { name: "Search documents" }), "numbers");
+    expect(namesInGroup("Contents")).toEqual(["Budget"]);
+    await user.clear(screen.getByRole("searchbox", { name: "Search documents" }));
+    await user.type(screen.getByRole("searchbox", { name: "Search documents" }), "Diary");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "No documents tagged #work match “Diary”.",
+    );
+  });
+
+  it("clears the filter on Escape from the list and from an empty search field", async () => {
+    const user = userEvent.setup();
+    flush(() => setTagFilter("work"));
+    mount();
+    tagButton(/^#work,/).focus();
+    await user.keyboard("{Escape}");
+    expect(tagFilter()).toBeNull();
+
+    flush(() => setTagFilter("work"));
+    const search = screen.getByRole("searchbox", { name: "Search documents" });
+    await user.type(search, "x");
+    await user.keyboard("{Escape}");
+    expect(tagFilter()).toBe("work");
+    expect(search).toHaveValue("");
+    await user.keyboard("{Escape}");
+    expect(tagFilter()).toBeNull();
+    expect(search).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(search).not.toHaveFocus();
+  });
+
+  it("says so when no document carries the tag any more", () => {
+    flush(() => setTagFilter("home"));
+    mount();
+    flush(() => indexTags(documents().map((doc) => ({ id: doc.id, text: "" }))));
+    expect(screen.getByRole("status")).toHaveTextContent("No documents tagged #home.");
+    expect(screen.queryByRole("list", { name: "Tags" })).toBeNull();
+  });
+
+  it("drops the filter when a new document is created", async () => {
+    const user = userEvent.setup();
+    flush(() => setTagFilter("home"));
+    mount();
+    await user.click(screen.getByRole("button", { name: "New document" }));
+    expect(tagFilter()).toBeNull();
+    expect(chip()).toBeNull();
   });
 });
 

@@ -27,6 +27,7 @@ import { layoutMode, resetLayoutState } from "~/state/layout";
 import { resetLibraryState, startLibrary, useLibraryDirectory } from "~/state/library";
 import { resetNavigationState, view } from "~/state/navigation";
 import { resetStatsState } from "~/state/stats";
+import { resetTagState, tagTree } from "~/state/tags";
 import { BUILT_IN_THEMES, DEFAULT_THEME } from "~/lib/themes/palettes";
 import { resetThemeState, selectTheme, setThemePreference } from "~/state/theme";
 import {
@@ -96,6 +97,7 @@ afterEach(() => {
   resetThemeDraft();
   resetUiState();
   resetStatsState();
+  resetTagState();
   resetCursorState();
   resetEditorApiState();
   resetWorkspaceState();
@@ -325,6 +327,15 @@ describe("AppShell", () => {
     await mount();
     await waitFor(() => expect(screen.getByTestId("status-words-value")).toHaveTextContent("3"));
     expect(await screen.findByRole("button", { name: "Heading" })).toBeInTheDocument();
+  });
+
+  it("indexes the library's tags when idle and lists them in the sidebar", async () => {
+    await mount();
+    flush(() => setDocText("# Heading\n\nbody #fresh-tag"));
+    await waitFor(() => expect(tagTree().map((node) => node.key)).toContain("fresh-tag"));
+    expect(
+      await screen.findByRole("button", { name: "#fresh-tag, 1 document" }),
+    ).toBeInTheDocument();
   });
 
   it("switches layouts with keyboard shortcuts", async () => {
