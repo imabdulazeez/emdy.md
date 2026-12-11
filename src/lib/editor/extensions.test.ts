@@ -177,4 +177,15 @@ describe("createEditorExtensions", () => {
     expect(parent.querySelector(".cm-content")?.getAttribute("aria-label")).toBe("Markdown editor");
     dispose();
   });
+
+  it("points aria-describedby at the hint it is given", () => {
+    const described = mount("x", { describedBy: "hint-a" });
+    expect(described.parent.querySelector(".cm-content")?.getAttribute("aria-describedby")).toBe(
+      "hint-a",
+    );
+    described.dispose();
+    const plain = mount("x", {});
+    expect(plain.parent.querySelector(".cm-content")?.hasAttribute("aria-describedby")).toBe(false);
+    plain.dispose();
+  });
 });
