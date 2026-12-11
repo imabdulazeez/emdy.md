@@ -71,7 +71,10 @@ describe("EmptyLibrary", () => {
     mount();
     expect(screen.getByRole("heading", { name: "Welcome to emdy", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("banner", { name: "Toolbar" })).toHaveAttribute("data-window-drag");
-    expect(screen.queryByRole("button", { name: /sidebar/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Hide sidebar" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
     expect(screen.getByRole("button", { name: "New document" })).toHaveClass("button-primary");
     expect(screen.getByRole("button", { name: "Import documents…" })).toHaveClass("button-quiet");
     expect(screen.getByLabelText("Import documents file")).toBeInTheDocument();

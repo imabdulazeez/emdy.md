@@ -4,6 +4,24 @@
 
 .sidebar-root {
   width: var(--sidebar-width);
+  transition:
+    width 180ms var(--ease-out-quick),
+    visibility 180ms;
+}
+
+.sidebar-root[data-state="collapsed"] {
+  width: 0;
+  visibility: hidden;
+}
+
+.sidebar-body {
+  width: var(--sidebar-width);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-root {
+    transition: none;
+  }
 }
 
 .sidebar-mobile {

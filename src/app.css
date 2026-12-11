@@ -422,3 +422,12 @@
     padding-left: var(--traffic-light-inset, 6rem);
   }
 }
+
+@media (width >= 48rem) {
+  [data-desktop="darwin"]
+    [data-sidebar-collapsed]:not([data-focus-mode])
+    [data-sidebar="inset"]
+    header[data-window-drag] {
+    padding-left: calc(var(--traffic-light-inset, 6rem) - 0.5rem);
+  }
+}

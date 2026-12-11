@@ -50,7 +50,12 @@ import {
   isMacPlatform,
   keysFor,
 } from "~/lib/shortcuts";
-import { resetWorkspaceState, splitLayout } from "~/state/workspace";
+import {
+  resetWorkspaceState,
+  setSidebarCollapsed,
+  sidebarCollapsed,
+  splitLayout,
+} from "~/state/workspace";
 
 import { getRenderClient } from "~/lib/preview/render-client";
 vi.mock("~/lib/preview/render-client", () => ({
@@ -292,7 +297,10 @@ describe("AppShell", () => {
     await mount();
     expect(screen.getByText("emdy")).toBeInTheDocument();
     expect(screen.getByRole("complementary", { name: "Sidebar" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /sidebar/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Hide sidebar" })).toHaveAttribute(
+      "aria-controls",
+      "app-sidebar",
+    );
     expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Outline" })).toBeInTheDocument();
     expect(screen.getByRole("main", { name: "Document" })).toContainElement(
@@ -373,13 +381,113 @@ describe("AppShell", () => {
     );
   });
 
-  it("keeps the desktop sidebar in place when Mod-\\ is pressed", async () => {
+  it("collapses and reopens the wide sidebar with Mod-\\ and remembers it", async () => {
+    const user = userEvent.setup();
+    await mount();
+    const aside = screen.getByRole("complementary", { name: "Sidebar" });
+    const inset = screen.getByTestId("document-inset");
+    expect(inset).toHaveClass("pl-0");
+    await user.keyboard("{Control>}\\{/Control}");
+    expect(sidebarOpen()).toBe(false);
+    expect(sidebarCollapsed()).toBe(true);
+    expect(window.localStorage.getItem("emdy:workspace:sidebar-collapsed")).toBe("true");
+    expect(aside).toHaveAttribute("data-state", "collapsed");
+    expect(aside).toHaveAttribute("inert");
+    expect(inset).not.toHaveClass("pl-0");
+    expect(document.querySelector('[data-sidebar="provider"]')).toHaveAttribute(
+      "data-sidebar-collapsed",
+      "true",
+    );
+    const trigger = screen.getByRole("button", { name: "Show sidebar" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("dialog", { name: "Sidebar" })).toBeNull();
+
+    await user.keyboard("{Control>}\\{/Control}");
+    expect(sidebarCollapsed()).toBe(false);
+    expect(aside).toHaveAttribute("data-state", "expanded");
+    expect(aside).not.toHaveAttribute("inert");
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(trigger).toHaveAccessibleName("Hide sidebar");
+  });
+
+  it("collapses the wide sidebar from the toolbar button", async () => {
+    const user = userEvent.setup();
+    await mount();
+    await user.click(screen.getByRole("button", { name: "Hide sidebar" }));
+    expect(sidebarCollapsed()).toBe(true);
+    const trigger = screen.getByRole("button", { name: "Show sidebar" });
+    expect(trigger).toHaveFocus();
+    await user.click(trigger);
+    expect(sidebarCollapsed()).toBe(false);
+  });
+
+  it("starts with the wide sidebar collapsed when it was left collapsed", async () => {
+    flush(() => setSidebarCollapsed(true));
+    await mount();
+    expect(screen.getByRole("complementary", { name: "Sidebar", hidden: true })).toHaveAttribute(
+      "data-state",
+      "collapsed",
+    );
+    expect(screen.getByRole("button", { name: "Show sidebar" })).toBeInTheDocument();
+  });
+
+  it("moves focus to the editor when the sidebar collapses around it", async () => {
+    const user = userEvent.setup();
+    await mount();
+    const search = screen.getByRole("searchbox", { name: "Search documents" });
+    search.focus();
+    await user.keyboard("{Control>}\\{/Control}");
+    flush();
+    expect(sidebarCollapsed()).toBe(true);
+    await waitFor(() =>
+      expect(screen.getByTestId("editor").querySelector(".cm-content")).toHaveFocus(),
+    );
+  });
+
+  it("leaves focus in the editor when the sidebar opens", async () => {
+    const user = userEvent.setup();
+    flush(() => setSidebarCollapsed(true));
+    await mount();
+    const content = screen.getByTestId("editor").querySelector<HTMLElement>(".cm-content")!;
+    content.focus();
+    await user.keyboard("{Control>}\\{/Control}");
+    flush();
+    expect(sidebarCollapsed()).toBe(false);
+    expect(content).toHaveFocus();
+  });
+
+  it("moves focus to the sidebar button when the sidebar collapses on the settings page", async () => {
+    const user = userEvent.setup();
+    await mount();
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    screen.getByRole("searchbox", { name: "Search documents" }).focus();
+    await user.keyboard("{Control>}\\{/Control}");
+    flush();
+    expect(screen.getByRole("button", { name: "Show sidebar" })).toHaveFocus();
+  });
+
+  it("reopens the collapsed sidebar for document search", async () => {
+    const user = userEvent.setup();
+    flush(() => setSidebarCollapsed(true));
+    await mount();
+    await user.keyboard("{Control>}p{/Control}");
+    flush();
+    expect(sidebarCollapsed()).toBe(false);
+    await waitFor(() =>
+      expect(screen.getByRole("searchbox", { name: "Search documents" })).toHaveFocus(),
+    );
+  });
+
+  it("leaves the wide sidebar alone on narrow screens", async () => {
+    narrowViewport();
     const user = userEvent.setup();
     await mount();
     await user.keyboard("{Control>}\\{/Control}");
-    expect(sidebarOpen()).toBe(false);
-    expect(screen.getByRole("complementary", { name: "Sidebar" })).toBeInTheDocument();
-    expect(screen.queryByRole("dialog", { name: "Sidebar" })).toBeNull();
+    expect(sidebarCollapsed()).toBe(false);
+    expect(sidebarOpen()).toBe(true);
+    expect(document.querySelector('[data-sidebar="provider"]')).not.toHaveAttribute(
+      "data-sidebar-collapsed",
+    );
   });
 
   it("opens and shuts the sidebar drawer with Mod-\\ on narrow screens", async () => {
@@ -510,6 +618,12 @@ describe("AppShell", () => {
     flush();
     expect(documents()).toHaveLength(before + 1);
     expect(shortcutsOpen()).toBe(false);
+    flush(() => bridge.sendCommand("toggle-sidebar"));
+    flush();
+    expect(sidebarCollapsed()).toBe(true);
+    flush(() => bridge.sendCommand("toggle-sidebar"));
+    flush();
+    expect(sidebarCollapsed()).toBe(false);
     flush(() => bridge.sendCommand("settings"));
     flush();
     expect(view()).toBe("settings");

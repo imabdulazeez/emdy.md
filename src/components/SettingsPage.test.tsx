@@ -71,7 +71,10 @@ describe("SettingsPage", () => {
     expect(within(library).getByLabelText("Import documents file")).toBeInTheDocument();
     const storage = screen.getByRole("region", { name: "Storage" });
     expect(within(storage).getByTestId("storage-location")).toHaveTextContent("This browser");
-    expect(screen.queryByRole("button", { name: /sidebar/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Hide sidebar" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
     const back = screen.getByRole("button", { name: "Back to document" });
     await screen.findByRole("button", { name: "Back to document" });
     expect(back).toHaveFocus();
