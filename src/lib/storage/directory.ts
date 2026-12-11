@@ -191,3 +191,24 @@ export async function createOriginPrivateDirectory(
   void storageManager.persist?.().catch(() => false);
   return createHandleDirectory(root);
 }
+
+const READ_WRITE = { mode: "readwrite" } as const;
+
+export async function folderPermission(
+  handle: FileSystemDirectoryHandle,
+  request = false,
+): Promise<PermissionState> {
+  if (typeof handle.queryPermission !== "function") return "granted";
+  const state = await handle.queryPermission(READ_WRITE);
+  if (state !== "prompt" || !request || typeof handle.requestPermission !== "function")
+    return state;
+  return handle.requestPermission(READ_WRITE);
+}
+
+export async function openFolderDirectory(
+  handle: FileSystemDirectoryHandle,
+  locks: Pick<LockManager, "request"> | undefined = globalThis.navigator?.locks,
+): Promise<Directory> {
+  await handle.entries().next();
+  return createHandleDirectory(handle, locks);
+}
