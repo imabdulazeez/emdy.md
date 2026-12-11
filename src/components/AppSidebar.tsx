@@ -27,7 +27,7 @@ import {
 } from "~/state/document";
 import { revealDocument } from "~/state/desktop";
 import { editorApi } from "~/state/editor-api";
-import { libraryStatus } from "~/state/library";
+import { libraryFolderName, libraryStatus } from "~/state/library";
 import { closeSettings, openSettings, view } from "~/state/navigation";
 import { isOpenedFile, openedFileIds } from "~/state/opened-files";
 import { showsInOtherPane } from "~/state/split";
@@ -544,8 +544,12 @@ export default function AppSidebar() {
         data-window-drag
       >
         <Logo class="size-6" />
-        <span class="min-w-0 flex-1 truncate text-[13px] font-bold tracking-tight text-text">
-          emdy
+        <span
+          class="min-w-0 flex-1 truncate text-[13px] font-bold tracking-tight text-text"
+          title={libraryFolderName() ?? undefined}
+          data-testid="library-name"
+        >
+          {libraryFolderName() ?? "emdy"}
         </span>
         <button
           type="button"

@@ -1,12 +1,16 @@
 import { createSignal, onSettled, Show } from "solid-js";
 import { desktopBridge, type DesktopBridge } from "~/lib/desktop/bridge";
 import { formatBytes, storageUsage, type StorageUsage } from "~/lib/storage/estimate";
+import { libraryFolderName } from "~/state/library";
+import { folderModeAvailable } from "~/state/library-folder";
 import FolderSettings from "./FolderSettings";
+import LocalFolderSettings from "./LocalFolderSettings";
 import { Icon } from "./icons";
 
 export interface StorageSettingsProps {
   usage?: () => Promise<StorageUsage | null>;
   bridge?: DesktopBridge | null;
+  picker?: boolean;
 }
 
 function BrowserStorage(props: Pick<StorageSettingsProps, "usage">) {
@@ -45,8 +49,21 @@ function BrowserStorage(props: Pick<StorageSettingsProps, "usage">) {
 
 export default function StorageSettings(props: StorageSettingsProps) {
   const bridge = props.bridge === undefined ? desktopBridge() : props.bridge;
+  const picker = props.picker ?? folderModeAvailable();
   return (
-    <Show when={bridge} fallback={<BrowserStorage usage={props.usage} />}>
+    <Show
+      when={bridge}
+      fallback={
+        <div class="flex flex-col gap-3">
+          <Show when={!libraryFolderName()}>
+            <BrowserStorage usage={props.usage} />
+          </Show>
+          <Show when={picker}>
+            <LocalFolderSettings />
+          </Show>
+        </div>
+      }
+    >
       {(current) => <FolderSettings bridge={current()} />}
     </Show>
   );

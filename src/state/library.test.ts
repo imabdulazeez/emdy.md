@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createRoot, flush } from "solid-js";
 import { parseArchive, serializeArchive } from "~/lib/storage/archive";
 import { CATALOG_DIRECTORY, CATALOG_FILE } from "~/lib/storage/catalog";
-import { createMemoryDirectory, type MemoryDirectory } from "~/lib/storage/directory";
+import { createMemoryDirectory, notFound, type MemoryDirectory } from "~/lib/storage/directory";
+import { createMemoryHandleStore } from "~/lib/storage/handle-store";
 import { seedDirectory } from "~/lib/storage/fixtures";
 import { TEST_DOCUMENTS } from "~/test-documents";
 import {
@@ -19,7 +20,9 @@ import {
 } from "./document";
 import { registerEditorApi, registerLiveEditor, resetEditorApiState } from "./editor-api";
 import {
+  blockedLibraryFolder,
   currentLibrary,
+  defaultDirectorySource,
   dismissImportStatus,
   downloadLibrary,
   exportLibrary,
@@ -27,6 +30,7 @@ import {
   importLibraryFile,
   importLibraryText,
   importStatus,
+  libraryFolderName,
   libraryStatus,
   librarySaveError,
   retryLibrarySave,
@@ -72,6 +76,7 @@ function track(win: TrackingWindow): void {
 
 function trackingWindow(): TrackingWindow & {
   visibility: (state: DocumentVisibilityState) => void;
+  focus: () => void;
 } {
   const target = new EventTarget();
   let state: DocumentVisibilityState = "visible";
@@ -89,8 +94,145 @@ function trackingWindow(): TrackingWindow & {
       state = next;
       target.dispatchEvent(new Event("visibilitychange"));
     },
+    focus() {
+      target.dispatchEvent(new Event("focus"));
+    },
   };
 }
+
+function folderHandle(name: string, permission: PermissionState = "granted") {
+  return {
+    kind: "directory",
+    name,
+    queryPermission: async () => permission,
+  } as unknown as FileSystemDirectoryHandle;
+}
+
+const pickerHost = { showDirectoryPicker: async () => folderHandle("Picked") };
+
+describe("folder library", () => {
+  it("opens browser storage and names no folder by default", async () => {
+    const browser = createMemoryDirectory({ "Browser.md": "# Browser" });
+    restore = useLibraryDirectory(() =>
+      defaultDirectorySource(pickerHost, {
+        store: createMemoryHandleStore(),
+        opfs: async () => browser,
+      }),
+    );
+    await startLibrary();
+    flush();
+    expect(libraryStatus()).toEqual({ kind: "ready" });
+    expect(libraryFolderName()).toBeNull();
+    expect(documents().map((doc) => doc.title)).toEqual(["Browser"]);
+  });
+
+  it("opens the chosen folder and names it", async () => {
+    const folder = createMemoryDirectory({ "Folder.md": "# Folder" });
+    restore = useLibraryDirectory(() =>
+      defaultDirectorySource(pickerHost, {
+        store: createMemoryHandleStore({ handle: folderHandle("Notes"), active: true }),
+        open: async () => folder,
+      }),
+    );
+    await startLibrary();
+    flush();
+    expect(libraryStatus()).toEqual({ kind: "ready" });
+    expect(libraryFolderName()).toBe("Notes");
+    expect(documents().map((doc) => doc.title)).toEqual(["Folder"]);
+  });
+
+  it("waits for the user to reconnect when the folder needs permission again", async () => {
+    const handle = folderHandle("Notes", "prompt");
+    const opfs = vi.fn(async () => createMemoryDirectory());
+    restore = useLibraryDirectory(() =>
+      defaultDirectorySource(pickerHost, {
+        store: createMemoryHandleStore({ handle, active: true }),
+        opfs,
+      }),
+    );
+    await startLibrary();
+    flush();
+    expect(libraryStatus()).toEqual({ kind: "reconnect", folder: "Notes" });
+    expect(blockedLibraryFolder()).toBe(handle);
+    expect(libraryFolderName()).toBe("Notes");
+    expect(currentLibrary()).toBeNull();
+    expect(documents()).toEqual([]);
+    expect(opfs).not.toHaveBeenCalled();
+  });
+
+  it("blocks the workspace with the folder's failure when it is gone", async () => {
+    restore = useLibraryDirectory(() =>
+      defaultDirectorySource(pickerHost, {
+        store: createMemoryHandleStore({ handle: folderHandle("Notes"), active: true }),
+        open: async () => {
+          throw notFound("Notes");
+        },
+      }),
+    );
+    await startLibrary();
+    flush();
+    expect(libraryStatus()).toMatchObject({
+      kind: "error",
+      folder: "Notes",
+      message: expect.stringContaining("can’t be found"),
+    });
+    expect(currentLibrary()).toBeNull();
+  });
+
+  it("forgets the blocked folder once a library opens", async () => {
+    let permission: PermissionState = "prompt";
+    const handle = {
+      kind: "directory",
+      name: "Notes",
+      queryPermission: async () => permission,
+    } as unknown as FileSystemDirectoryHandle;
+    restore = useLibraryDirectory(() =>
+      defaultDirectorySource(pickerHost, {
+        store: createMemoryHandleStore({ handle, active: true }),
+        open: async () => createMemoryDirectory(),
+      }),
+    );
+    await startLibrary();
+    expect(blockedLibraryFolder()).toBe(handle);
+    permission = "granted";
+    await startLibrary();
+    flush();
+    expect(libraryStatus()).toEqual({ kind: "ready" });
+    expect(blockedLibraryFolder()).toBeNull();
+  });
+
+  it("re-reads a folder library when the window regains focus", async () => {
+    const folder = createMemoryDirectory({ "Folder.md": "# Folder" });
+    restore = useLibraryDirectory(() =>
+      defaultDirectorySource(pickerHost, {
+        store: createMemoryHandleStore({ handle: folderHandle("Notes"), active: true }),
+        open: async () => folder,
+      }),
+    );
+    await startLibrary();
+    flush();
+    const win = trackingWindow();
+    track(win);
+    folder.place("Outside.md", "# Outside");
+    win.focus();
+    await vi.waitFor(() =>
+      expect(documents().map((doc) => doc.title)).toEqual(["Folder", "Outside"]),
+    );
+  });
+
+  it("leaves browser storage alone when the window regains focus", async () => {
+    const browser = createMemoryDirectory({ "Browser.md": "# Browser" });
+    restore = useLibraryDirectory(async () => browser);
+    await startLibrary();
+    flush();
+    const win = trackingWindow();
+    track(win);
+    const list = vi.spyOn(browser, "list");
+    win.focus();
+    await Promise.resolve();
+    expect(list).not.toHaveBeenCalled();
+  });
+});
 
 describe("library startup", () => {
   it("opens an empty origin private file system as an empty library without writing documents", async () => {
