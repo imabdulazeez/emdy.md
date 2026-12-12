@@ -314,6 +314,47 @@ describe("AppShell", () => {
     expect(screen.getByTestId("document-status").className).toMatch(/\babsolute\b/);
   });
 
+  it("imports Markdown files dropped on the editor instead of inserting their text", async () => {
+    await mount();
+    const editor = screen.getByRole("textbox", { name: "Markdown editor" });
+    const before = documents().length;
+    const transfer = {
+      files: [new File(["# Dropped\n\nfrom disk"], "Dropped note.md", { type: "text/markdown" })],
+      types: ["Files"],
+      dropEffect: "none",
+    };
+    const drag = (type: string) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "dataTransfer", { value: transfer });
+      editor.dispatchEvent(event);
+      flush();
+      return event;
+    };
+    drag("dragenter");
+    expect(screen.getByTestId("file-drop-overlay")).toHaveTextContent("Drop to import");
+    expect(drag("drop").defaultPrevented).toBe(true);
+    expect(screen.queryByTestId("file-drop-overlay")).toBeNull();
+    const main = screen.getByRole("main", { name: "Document" });
+    expect(await within(main).findByTestId("import-status")).toHaveTextContent(
+      "Imported 1 document.",
+    );
+    expect(documents()).toHaveLength(before + 1);
+    expect(libraryDirectory.files()["Dropped note.md"]).toBe("# Dropped\n\nfrom disk");
+    expect(editor).not.toHaveTextContent("from disk");
+  });
+
+  it("leaves file drops to the desktop app", async () => {
+    host[DESKTOP_BRIDGE_KEY] = createMemoryBridge(null);
+    await mount();
+    const event = new Event("dragenter", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", {
+      value: { files: [], types: ["Files"], dropEffect: "none" },
+    });
+    document.body.dispatchEvent(event);
+    flush();
+    expect(screen.queryByTestId("file-drop-overlay")).toBeNull();
+  });
+
   it("docks the outline to the left of the editor pane", async () => {
     await mount();
     const outline = screen.getByRole("navigation", { name: "Outline" });

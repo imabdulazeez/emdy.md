@@ -1,3 +1,4 @@
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createRoot, flush } from "solid-js";
 import { parseArchive, serializeArchive } from "~/lib/storage/archive";
@@ -23,10 +24,14 @@ import {
   dismissImportStatus,
   downloadLibrary,
   exportLibrary,
+  exportLibraryZip,
   flushLibrary,
   importLibraryFile,
+  importLibraryFiles,
   importLibraryText,
   importStatus,
+  readImportFiles,
+  resetImportStatus,
   libraryStatus,
   librarySaveError,
   retryLibrarySave,
@@ -35,6 +40,8 @@ import {
   startLibrary,
   trackLibrary,
   useLibraryDirectory,
+  UNREADABLE_ZIP_MESSAGE,
+  UNSUPPORTED_FILES_MESSAGE,
   type TrackingWindow,
 } from "./library";
 import { lastDocumentId, resetWorkspaceState } from "./workspace";
@@ -653,6 +660,189 @@ describe("export and import", () => {
     expect(importStatus()).toEqual({ kind: "error", message: "This file isn’t an emdy export." });
     flush(() => dismissImportStatus());
     expect(importStatus()).toBeNull();
+  });
+
+  it("drops the outcome of an import whose status surface went away before it finished", async () => {
+    await storage();
+    await startLibrary();
+    flush();
+    const pending = importLibraryFiles([new File(["# Moved on"], "Moved on.md")]);
+    flush(() => resetImportStatus());
+    await pending;
+    flush();
+    expect(importStatus()).toBeNull();
+    expect(documents().some((doc) => doc.title === "Moved on")).toBe(true);
+  });
+
+  it("imports Markdown files as new documents titled after their file names", async () => {
+    const browser = await storage();
+    await startLibrary();
+    flush();
+    track(trackingWindow());
+    flush();
+    const lastModified = new Date(2026, 2, 4, 9).getTime();
+    await importLibraryFiles([
+      new File(["\uFEFF# Trip\n\nLisbon ☀️"], "Trip to Lisbon.md", {
+        type: "text/markdown",
+        lastModified,
+      }),
+      new File(["a\r\nb"], "Meeting notes.markdown", { lastModified }),
+      new File([TEST_DOCUMENTS[2].text], "Reading list.md"),
+      new File(["another reading list"], "Reading list.md"),
+    ]);
+    flush();
+    expect(importStatus()).toEqual({ kind: "imported", imported: 3, skipped: 1 });
+    const trip = documents().find((doc) => doc.title === "Trip to Lisbon")!;
+    expect(trip.text).toBe("# Trip\n\nLisbon ☀️");
+    expect(trip.modified).toBe(lastModified);
+    expect(currentLibrary()!.entry(trip.id)).toMatchObject({
+      created: lastModified,
+      modified: lastModified,
+    });
+    expect(browser.files()["Trip to Lisbon.md"]).toBe("# Trip\n\nLisbon ☀️");
+    expect(browser.files()["Meeting notes.md"]).toBe("a\r\nb");
+    expect(browser.files()["Reading list.md"]).toBe(TEST_DOCUMENTS[2].text);
+    expect(browser.files()["Reading list 2.md"]).toBe("another reading list");
+    expect(documents()).toHaveLength(TEST_DOCUMENTS.length + 3);
+    expect(activeDocumentId()).toBe("welcom");
+  });
+
+  it("imports a mix of exports and Markdown files and counts what it left out", async () => {
+    const browser = await storage();
+    await startLibrary();
+    flush();
+    await importLibraryFiles([
+      archiveFile(
+        serializeArchive(
+          [{ id: "fresh0", title: "From export", text: "json", created: 1, modified: 2 }],
+          3,
+        ),
+      ),
+      new File(["# Loose"], "Loose.md"),
+      new File(["pixels"], "photo.png", { type: "image/png" }),
+    ]);
+    flush();
+    expect(importStatus()).toEqual({ kind: "imported", imported: 2, skipped: 0, ignored: 1 });
+    expect(findDocument("fresh0")?.title).toBe("From export");
+    expect(browser.files()["Loose.md"]).toBe("# Loose");
+    expect(browser.files()).not.toHaveProperty("photo.png");
+  });
+
+  it("imports an emdy export saved without its .json extension", async () => {
+    await storage();
+    await startLibrary();
+    flush();
+    await importLibraryFiles([
+      new File(
+        [
+          serializeArchive(
+            [{ id: "fresh0", title: "Renamed export", text: "body", created: 1, modified: 2 }],
+            3,
+          ),
+        ],
+        "emdy-backup",
+      ),
+      new File(["not an export"], "notes", { type: "application/octet-stream" }),
+    ]);
+    flush();
+    expect(importStatus()).toEqual({ kind: "imported", imported: 1, skipped: 0, ignored: 1 });
+    expect(findDocument("fresh0")?.title).toBe("Renamed export");
+  });
+
+  it("rejects a drop with nothing it can import, and a broken export among several files", async () => {
+    const browser = await storage();
+    await startLibrary();
+    flush();
+    const before = { ...browser.files() };
+    await importLibraryFiles([new File(["pixels"], "photo.png", { type: "image/png" })]);
+    flush();
+    expect(importStatus()).toEqual({ kind: "error", message: UNSUPPORTED_FILES_MESSAGE });
+    await importLibraryFiles([new File(["# A"], "A.md"), archiveFile("[]")]);
+    flush();
+    expect(importStatus()).toEqual({ kind: "error", message: "“emdy.json” isn’t an emdy export." });
+    expect(browser.files()).toEqual(before);
+  });
+
+  it("exports every library file into a zip named after the local day", async () => {
+    await storage();
+    await startLibrary();
+    flush();
+    track(trackingWindow());
+    flush();
+    flush(() => setDocText("# Welcome to emdy\n\nzipped body"));
+    await importLibraryFiles([
+      new File(["first"], "Café ☕ notes.md"),
+      new File(["second"], "Café ☕ notes.markdown"),
+    ]);
+    flush();
+    const stamp = new Date(2026, 8, 11, 23, 30).getTime();
+    const { name, bytes } = await exportLibraryZip(() => stamp);
+    expect(name).toBe("emdy-2026-09-11.zip");
+    const entries = unzipSync(bytes);
+    const files = currentLibrary()!.files();
+    expect(Object.keys(entries).sort()).toEqual([...files].sort());
+    expect(Object.keys(entries)).toContain("Café ☕ notes.md");
+    expect(Object.keys(entries)).toContain("Café ☕ notes 2.md");
+    expect(strFromU8(entries["Welcome to emdy.md"])).toBe("# Welcome to emdy\n\nzipped body");
+    expect(strFromU8(entries["Café ☕ notes 2.md"])).toBe("second");
+    expect(Object.keys(entries).some((entry) => entry.startsWith(".emdy"))).toBe(false);
+  });
+
+  it("imports the Markdown files inside a zip and skips the ones already here", async () => {
+    const browser = await storage();
+    await startLibrary();
+    flush();
+    const bytes = zipSync({
+      "Reading list.md": strToU8(TEST_DOCUMENTS[2].text),
+      "folder/Zipped ünïcode.md": strToU8("\uFEFFfrom the zip"),
+      "folder/photo.png": new Uint8Array([1, 2]),
+      ".emdy/index.json": strToU8("{}"),
+    });
+    await importLibraryFiles([
+      new File([bytes as BlobPart], "emdy-2026-09-11.zip", { type: "application/zip" }),
+    ]);
+    flush();
+    expect(importStatus()).toEqual({ kind: "imported", imported: 1, skipped: 1 });
+    expect(browser.files()["Zipped ünïcode.md"]).toBe("from the zip");
+    expect(browser.files()).not.toHaveProperty("photo.png");
+  });
+
+  it("reports a zip it cannot read", async () => {
+    await storage();
+    await startLibrary();
+    flush();
+    await importLibraryFiles([new File(["not a zip"], "broken.zip")]);
+    flush();
+    expect(importStatus()).toEqual({ kind: "error", message: UNREADABLE_ZIP_MESSAGE });
+    await importLibraryFiles([new File(["# A"], "A.md"), new File(["not a zip"], "broken.zip")]);
+    flush();
+    expect(importStatus()).toEqual({
+      kind: "error",
+      message: "“broken.zip” couldn’t be read as a zip file.",
+    });
+  });
+
+  it("does nothing for an empty selection", async () => {
+    await storage();
+    await startLibrary();
+    flush();
+    await importLibraryFiles([]);
+    flush();
+    expect(importStatus()).toBeNull();
+  });
+
+  it("reads Markdown and export files into one batch without touching the library", async () => {
+    const batch = await readImportFiles(
+      [
+        new File(["# One"], "notes/One.md"),
+        new File(["two"], "Two.txt"),
+        new Blob([serializeArchive([], 1)], { type: "application/json" }),
+      ],
+      99,
+    );
+    expect(batch.ignored).toBe(1);
+    expect(batch.documents).toHaveLength(1);
+    expect(batch.documents[0]).toMatchObject({ title: "One", text: "# One" });
   });
 
   it("refuses to import before the library is ready", async () => {

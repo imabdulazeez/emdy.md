@@ -50,6 +50,8 @@ import DocumentStatus from "./DocumentStatus";
 import EditorPanes from "./EditorPanes";
 import EmptyLibrary from "./EmptyLibrary";
 import ExitFocusButton from "./ExitFocusButton";
+import FileDrop from "./FileDrop";
+import ImportStatus from "./ImportStatus";
 import LibraryGate from "./LibraryGate";
 import Outline from "./Outline";
 import SettingsPage from "./SettingsPage";
@@ -82,6 +84,7 @@ function Workspace() {
         <Show when={focusMode()}>
           <ExitFocusButton class={cn("absolute top-3 right-3 size-8", isSplit() && "md:hidden")} />
         </Show>
+        <ImportStatus class="absolute bottom-12 left-1/2 z-20 w-max max-w-[calc(100%-2rem)] -translate-x-1/2 shadow-pop" />
       </main>
     </>
   );
@@ -241,6 +244,7 @@ export default function AppShell() {
         </div>
       </SidebarInset>
       <ShortcutsPanel />
+      <FileDrop />
     </SidebarProvider>
   );
 }

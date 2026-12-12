@@ -1,6 +1,6 @@
 import { createEffect, createSignal, flush, onCleanup, untrack } from "solid-js";
 import { desktopBridge } from "~/lib/desktop/bridge";
-import { downloadText } from "~/lib/download";
+import { downloadBlob, downloadText } from "~/lib/download";
 import {
   ARCHIVE_MIME_TYPE,
   archiveFilename,
@@ -13,6 +13,16 @@ import { createDesktopDirectory } from "~/lib/storage/desktop-directory";
 import { createOriginPrivateDirectory, type Directory } from "~/lib/storage/directory";
 import { clearJournal, writeJournal } from "~/lib/storage/journal";
 import { createLibrary, type Library, type LibraryRefresh } from "~/lib/storage/library";
+import {
+  decodeMarkdown,
+  importKind,
+  libraryFilenames,
+  mayHoldArchive,
+  markdownDocuments,
+  type MarkdownFile,
+  ZIP_MIME_TYPE,
+  zipFilename,
+} from "~/lib/storage/markdown-files";
 import {
   addDocuments,
   deleteDocument,
@@ -45,14 +55,30 @@ export type LibraryStatus =
 export type DirectorySource = () => Promise<Directory>;
 
 export type ImportStatus =
-  | { kind: "imported"; imported: number; skipped: number }
+  | ({ kind: "imported" } & ImportSummary)
   | { kind: "error"; message: string };
 
 export const INVALID_ARCHIVE_MESSAGE = "This file isn’t an emdy export.";
+export const UNSUPPORTED_FILES_MESSAGE =
+  "Only Markdown files (.md, .markdown), zips of them, and emdy exports can be imported.";
+export const UNREADABLE_ZIP_MESSAGE = "This zip file couldn’t be read.";
+
+type ZipModule = typeof import("~/lib/storage/markdown-zip");
+
+let zipModule: Promise<ZipModule> | null = null;
+
+function loadZip(): Promise<ZipModule> {
+  zipModule ??= import("~/lib/storage/markdown-zip").catch((error: unknown) => {
+    zipModule = null;
+    throw error;
+  });
+  return zipModule;
+}
 
 const [status, setStatus] = createSignal<LibraryStatus>({ kind: "loading" });
 const [saveError, setSaveError] = createSignal<string | null>(null);
 const [importOutcome, setImportOutcome] = createSignal<ImportStatus | null>(null);
+let importSurface = 0;
 
 export const librarySaveError = () => saveError() ?? openedFileError();
 export const importStatus = importOutcome;
@@ -267,30 +293,150 @@ export async function downloadLibrary(): Promise<void> {
   downloadText(name, text, ARCHIVE_MIME_TYPE);
 }
 
-export async function importLibraryText(raw: string): Promise<ImportSummary> {
-  const archive = parseArchive(raw);
-  if (!archive) throw new Error(INVALID_ARCHIVE_MESSAGE);
+export interface LibraryZip {
+  name: string;
+  bytes: Uint8Array;
+}
+
+export async function exportLibraryZip(now: () => number = Date.now): Promise<LibraryZip> {
+  await flushLibrary();
+  const current = library;
+  const stamp = now();
+  const sources = untrack(documents)
+    .filter((doc) => !ownsDocument(doc.id))
+    .map((doc) => {
+      const entry = current?.entry(doc.id);
+      return {
+        title: doc.title,
+        text: doc.text,
+        file: entry?.file,
+        modified: entry?.modified ?? doc.modified,
+      };
+    });
+  const names = libraryFilenames(sources);
+  const { zipMarkdownFiles } = await loadZip();
+  const bytes = zipMarkdownFiles(
+    sources.map((source, index) => ({
+      name: names[index],
+      text: source.text,
+      modified: source.modified,
+    })),
+  );
+  return { name: zipFilename(stamp), bytes };
+}
+
+export async function downloadLibraryZip(): Promise<void> {
+  const { name, bytes } = await exportLibraryZip();
+  downloadBlob(name, new Blob([bytes as BlobPart], { type: ZIP_MIME_TYPE }));
+}
+
+export interface ImportBatch {
+  documents: ArchiveDocument[];
+  ignored: number;
+}
+
+const fileName = (file: Blob) => (file instanceof File ? file.name : "");
+
+export async function readImportFiles(
+  files: readonly Blob[],
+  now: number = Date.now(),
+): Promise<ImportBatch> {
+  const documents: ArchiveDocument[] = [];
+  let ignored = 0;
+  for (const file of files) {
+    const name = fileName(file);
+    const kind = importKind(name, file.type);
+    if (kind === "markdown") {
+      const text = decodeMarkdown(new Uint8Array(await file.arrayBuffer()));
+      const modified = file instanceof File ? file.lastModified : undefined;
+      documents.push(
+        ...markdownDocuments(
+          [{ name, text, modified }],
+          now,
+          documents.map((doc) => doc.id),
+        ),
+      );
+    } else if (kind === "archive") {
+      const archive = parseArchive(await file.text());
+      if (!archive)
+        throw new Error(
+          files.length > 1 ? `“${name}” isn’t an emdy export.` : INVALID_ARCHIVE_MESSAGE,
+        );
+      documents.push(...archive.documents);
+    } else if (kind === "zip") {
+      const { unzipMarkdownFiles } = await loadZip();
+      let entries: MarkdownFile[];
+      try {
+        entries = unzipMarkdownFiles(new Uint8Array(await file.arrayBuffer()));
+      } catch {
+        throw new Error(
+          files.length > 1 ? `“${name}” couldn’t be read as a zip file.` : UNREADABLE_ZIP_MESSAGE,
+        );
+      }
+      documents.push(
+        ...markdownDocuments(
+          entries,
+          now,
+          documents.map((doc) => doc.id),
+        ),
+      );
+    } else {
+      const archive = mayHoldArchive(file.type) ? parseArchive(await file.text()) : null;
+      if (archive) documents.push(...archive.documents);
+      else ignored++;
+    }
+  }
+  if (files.length > 0 && ignored === files.length) throw new Error(UNSUPPORTED_FILES_MESSAGE);
+  return { documents, ignored };
+}
+
+async function importDocuments(incoming: readonly ArchiveDocument[]): Promise<ImportSummary> {
   const current = library;
   if (!current || untrack(status).kind !== "ready")
     throw new Error("Your documents aren’t ready yet.");
   await current.flush();
   const result = await current.import(
-    archive.documents.map((doc) => ({ ...doc, title: normalizeTitle(doc.title) })),
+    incoming.map((doc) => ({ ...doc, title: normalizeTitle(doc.title) })),
   );
   return { imported: result.imported, skipped: result.skipped };
 }
 
-export async function importLibraryFile(file: Blob): Promise<void> {
+export async function importLibraryText(raw: string): Promise<ImportSummary> {
+  const archive = parseArchive(raw);
+  if (!archive) throw new Error(INVALID_ARCHIVE_MESSAGE);
+  return importDocuments(archive.documents);
+}
+
+export async function importLibraryFiles(files: readonly Blob[]): Promise<void> {
+  if (files.length === 0) return;
   setImportOutcome(null);
+  const surface = importSurface;
+  const report = (outcome: ImportStatus) => {
+    if (surface === importSurface) setImportOutcome(outcome);
+  };
   try {
-    const summary = await importLibraryText(await file.text());
-    setImportOutcome({ kind: "imported", ...summary });
+    const batch = await readImportFiles(files);
+    const summary = await importDocuments(batch.documents);
+    report({
+      kind: "imported",
+      ...summary,
+      ...(batch.ignored > 0 ? { ignored: batch.ignored } : {}),
+    });
   } catch (error) {
-    setImportOutcome({ kind: "error", message: describe(error) });
+    report({ kind: "error", message: describe(error) });
   }
 }
 
+export function importLibraryFile(file: Blob): Promise<void> {
+  return importLibraryFiles([file]);
+}
+
 export function dismissImportStatus(): void {
+  setImportOutcome(null);
+}
+
+export function resetImportStatus(): void {
+  importSurface++;
   setImportOutcome(null);
 }
 

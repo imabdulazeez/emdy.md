@@ -31,6 +31,7 @@ export interface MergePlan {
 export interface ImportSummary {
   imported: number;
   skipped: number;
+  ignored?: number;
 }
 
 const isStamp = (value: unknown): value is number =>
@@ -121,12 +122,16 @@ export function mergeDocuments(
 const count = (value: number, noun: string) => `${value} ${noun}${value === 1 ? "" : "s"}`;
 
 export function describeImport(summary: ImportSummary): string {
-  const { imported, skipped } = summary;
-  if (imported === 0 && skipped === 0) return "The file has no documents.";
+  const { imported, skipped, ignored = 0 } = summary;
+  const note =
+    ignored === 0
+      ? ""
+      : ` Ignored ${count(ignored, "file")} that ${ignored === 1 ? "isn’t" : "aren’t"} Markdown.`;
+  if (imported === 0 && skipped === 0) return `The file has no documents.${note}`;
   if (imported === 0)
     return skipped === 1
-      ? "That document is already here."
-      : `All ${skipped} documents are already here.`;
+      ? `That document is already here.${note}`
+      : `All ${skipped} documents are already here.${note}`;
   const base = `Imported ${count(imported, "document")}`;
-  return skipped === 0 ? `${base}.` : `${base}, ${skipped} already here.`;
+  return skipped === 0 ? `${base}.${note}` : `${base}, ${skipped} already here.${note}`;
 }

@@ -137,7 +137,7 @@ describe("AppSidebar", () => {
       screen.getByRole("button", { name: "Settings" }),
     );
     expect(screen.queryByRole("button", { name: "Import documents" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Export all documents" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Export as/ })).toBeNull();
     expect(screen.queryByText("Mode")).toBeNull();
     expect(screen.queryByRole("button", { name: /Raw Markdown/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Focus mode/ })).toBeNull();

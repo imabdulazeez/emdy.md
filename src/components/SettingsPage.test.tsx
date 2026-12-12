@@ -66,7 +66,10 @@ describe("SettingsPage", () => {
     const library = screen.getByRole("region", { name: "Library" });
     expect(within(library).getByRole("button", { name: "Import documents…" })).toBeInTheDocument();
     expect(
-      within(library).getByRole("button", { name: "Export all documents" }),
+      within(library).getByRole("button", { name: "Export as Markdown (.zip)" }),
+    ).toBeInTheDocument();
+    expect(
+      within(library).getByRole("button", { name: "Export as emdy archive (.json)" }),
     ).toBeInTheDocument();
     expect(within(library).getByLabelText("Import documents file")).toBeInTheDocument();
     const storage = screen.getByRole("region", { name: "Storage" });

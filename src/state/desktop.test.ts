@@ -1,3 +1,4 @@
+import { unzipSync } from "fflate";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createRoot, flush } from "solid-js";
 import { DESKTOP_BRIDGE_KEY } from "~/lib/desktop/bridge";
@@ -34,6 +35,7 @@ import { resetEditorApiState } from "./editor-api";
 import {
   defaultDirectorySource,
   exportLibrary,
+  exportLibraryZip,
   flushLibrary,
   librarySaveError,
   libraryStatus,
@@ -328,6 +330,14 @@ describe("opened files", () => {
     const { text } = await exportLibrary(() => 0);
     expect(text).not.toContain("# Outside");
     expect(text).toContain("welcom");
+  });
+
+  it("leaves opened files out of the Markdown zip export", async () => {
+    await openDesktop((next) => void next.openFile("Outside.md", "# Outside"));
+    const { bytes } = await exportLibraryZip(() => 0);
+    const names = Object.keys(unzipSync(bytes));
+    expect(names).not.toContain("Outside.md");
+    expect(names).toHaveLength(TEST_DOCUMENTS.length);
   });
 
   it("shows a failed save to an opened file like any other save error", async () => {

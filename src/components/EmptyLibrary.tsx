@@ -60,7 +60,7 @@ export default function EmptyLibrary(props: EmptyLibraryProps) {
             </p>
           </Show>
           <p class="text-text-muted">
-            Start with a blank page, or bring documents over from another emdy with an export file.
+            Start with a blank page, or bring in Markdown files or an export from another emdy.
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">

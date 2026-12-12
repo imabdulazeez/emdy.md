@@ -149,4 +149,17 @@ describe("describeImport", () => {
       "Imported 2 documents, 1 already here.",
     );
   });
+
+  it("mentions files that were left out because they are not Markdown", () => {
+    expect(describeImport({ imported: 1, skipped: 0, ignored: 1 })).toBe(
+      "Imported 1 document. Ignored 1 file that isn’t Markdown.",
+    );
+    expect(describeImport({ imported: 2, skipped: 1, ignored: 2 })).toBe(
+      "Imported 2 documents, 1 already here. Ignored 2 files that aren’t Markdown.",
+    );
+    expect(describeImport({ imported: 0, skipped: 1, ignored: 1 })).toBe(
+      "That document is already here. Ignored 1 file that isn’t Markdown.",
+    );
+    expect(describeImport({ imported: 1, skipped: 0, ignored: 0 })).toBe("Imported 1 document.");
+  });
 });
