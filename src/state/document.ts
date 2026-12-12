@@ -108,7 +108,13 @@ const titleIsAutomatic = createMemo(() => {
 });
 const hasDocuments = createMemo(() => documents().length > 0);
 
-const makeId = () => makeDocumentId(untrack(documents).map((doc) => doc.id));
+let reservedIds: () => readonly string[] = () => [];
+
+export function reserveDocumentIds(source: () => readonly string[]): void {
+  reservedIds = source;
+}
+
+const makeId = () => makeDocumentId([...untrack(documents).map((doc) => doc.id), ...reservedIds()]);
 
 export {
   documents,

@@ -951,6 +951,32 @@ describe("library trash", () => {
     expect(trashDocument("absent")).toBeNull();
   });
 
+  it("never gives a new document the id of a trashed one", async () => {
+    await storage();
+    await startLibrary();
+    flush();
+    track(trackingWindow());
+    flush();
+    flush(() => trashDocument("weekly"));
+    await flushLibrary();
+    const draws = [
+      [22, 4, 4, 10, 11, 24],
+      [5, 17, 4, 18, 7, 27],
+    ];
+    const random = vi.spyOn(crypto, "getRandomValues").mockImplementation(((array: Uint8Array) => {
+      array.set(draws.shift() ?? [0, 0, 0, 0, 0, 0]);
+      return array;
+    }) as never);
+    try {
+      let id = "";
+      flush(() => (id = createDocument("New").id));
+      expect(id).toBe("fresh1");
+    } finally {
+      random.mockRestore();
+    }
+    expect(await restoreDocument("weekly")).toBe("weekly");
+  });
+
   it("ignores trash actions before the library is ready", async () => {
     expect(await restoreDocument("welcom")).toBeNull();
     expect(await purgeTrash()).toEqual([]);

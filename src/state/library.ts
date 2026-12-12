@@ -23,6 +23,7 @@ import {
   normalizeTitle,
   removeDocument,
   replaceDocument,
+  reserveDocumentIds,
   type DocumentRecord,
 } from "./document";
 import { flushEditors } from "./editor-api";
@@ -61,6 +62,8 @@ const [trash, setTrash] = createSignal<TrashItem[]>([]);
 export const librarySaveError = () => saveError() ?? openedFileError();
 export const importStatus = importOutcome;
 export const trashedDocuments = trash;
+
+reserveDocumentIds(() => untrack(trash).map((item) => item.id));
 
 export function defaultDirectorySource(host: object | undefined = globalThis): Promise<Directory> {
   const bridge = desktopBridge(host);
