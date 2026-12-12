@@ -12,13 +12,21 @@
   width: var(--outline-width);
 }
 
+.outline-gutter-scroll {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .outline-gutter-list {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: none;
-  padding: calc(var(--doc-top) + 0.1rem) 1rem 4rem 1rem;
+  padding: calc(var(--doc-top) + 0.1rem) 1rem 2rem 1rem;
 }
 
 .outline-gutter-list::-webkit-scrollbar {

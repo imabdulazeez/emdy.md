@@ -68,6 +68,14 @@ export function resolveDocumentFile(file: string): string | null {
   return list.find((doc) => doc.title.toLowerCase() === wanted)?.id ?? null;
 }
 
+export function linkResolutionKey(): string {
+  let key = "";
+  for (const doc of untrack(documents)) {
+    key += `${doc.id}\u0000${doc.title}\u0000${catalog?.entry(doc.id)?.file ?? ""}\u0001`;
+  }
+  return key;
+}
+
 /**
  * Opens the document or heading a local link names, through the URL fragment so the
  * host only ever sees `/`. Returns false when the link names nothing in the library.
