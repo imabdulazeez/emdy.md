@@ -342,8 +342,13 @@ test("inline images, fenced code, and editing work without unexpected network re
   await expect(reader).toBeVisible();
   const line = (text: string) => reader.locator(".cm-line").filter({ hasText: text });
   await expect(line("Offline edit")).toBeVisible();
-  await expect(reader.getByRole("img", { name: "Local logo", exact: true })).toBeVisible();
-  await expect(line('print("local")')).toBeVisible();
+  const readerImage = reader.getByRole("img", { name: "Local logo", exact: true });
+  await expect(readerImage).toBeVisible();
+  const code = line('print("local")');
+  await page.locator(".cm-scroller").hover();
+  await page.mouse.wheel(0, (await readerImage.boundingBox())!.height);
+  await expect(code).toBeVisible();
+  await expect(code).toBeInViewport();
   await page.getByRole("button", { name: "Reading list", exact: true }).click();
   await expect(line("Reading list").first()).toBeVisible();
   await expect(reader.getByRole("img", { name: "Local logo", exact: true })).toHaveCount(0);
