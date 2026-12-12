@@ -3,11 +3,13 @@ import { createRoot, flush } from "solid-js";
 import { CATALOG_DIRECTORY } from "~/lib/storage/catalog";
 import { createMemoryDirectory, type MemoryDirectory } from "~/lib/storage/directory";
 import { seedDirectory } from "~/lib/storage/fixtures";
+import { createLibrary } from "~/lib/storage/library";
 import { TRASH_DIRECTORY } from "~/lib/storage/trash";
 import { TEST_DOCUMENTS } from "~/test-documents";
 import { activeDocumentId, clearDocumentState, findDocument, resetDocumentState } from "./document";
 import {
   flushLibrary,
+  reopenLibrary,
   resetLibraryState,
   startLibrary,
   trackLibrary,
@@ -203,6 +205,29 @@ describe("undo delete", () => {
     expect([first, second]).toEqual([true, false]);
     flush();
     expect(findDocument("weekly")).toBeDefined();
+  });
+
+  it("drops the notice when another folder opens instead of restoring a document there", async () => {
+    await ready();
+    flush(() => moveToTrash("weekly"));
+    await flushLibrary();
+    const other = createMemoryDirectory();
+    await seedDirectory(other, TEST_DOCUMENTS);
+    const elsewhere = createLibrary(other);
+    await elsewhere.load();
+    elsewhere.remove("weekly");
+    await elsewhere.flush();
+    const back = useLibraryDirectory(async () => other);
+    try {
+      await reopenLibrary();
+      flush();
+      expect(deletedNotice()).toBeNull();
+      expect(await undoDelete()).toBe(false);
+      expect(trashedDocuments().map((item) => item.id)).toEqual(["weekly"]);
+      expect(findDocument("weekly")).toBeUndefined();
+    } finally {
+      back();
+    }
   });
 
   it("does nothing without a notice", async () => {

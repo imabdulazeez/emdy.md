@@ -1,6 +1,7 @@
 import { createSignal, untrack } from "solid-js";
 import { openDocument } from "./document";
-import { restoreFromTrash, trashDocument } from "./library";
+import type { Library } from "~/lib/storage/library";
+import { currentLibrary, onLibraryReady, restoreFromTrash, trashDocument } from "./library";
 import { closeSettings } from "./navigation";
 import { requestPaneFocus } from "./ui";
 
@@ -17,6 +18,7 @@ const [notice, setNotice] = createSignal<DeletedNotice | null>(null);
 let timer: ReturnType<typeof setTimeout> | undefined;
 const holds = new Set<NoticeHold>();
 let restoring: DeletedNotice | null = null;
+let noticeLibrary: Library | null = null;
 
 export const deletedNotice = notice;
 
@@ -50,6 +52,7 @@ export function dismissDeletedNotice(): void {
 export function moveToTrash(id: string): boolean {
   const removed = trashDocument(id);
   if (!removed) return false;
+  noticeLibrary = currentLibrary();
   setNotice({ id: removed.id, title: removed.title });
   startTimer();
   return true;
@@ -58,6 +61,10 @@ export function moveToTrash(id: string): boolean {
 export async function undoDelete(): Promise<boolean> {
   const current = untrack(notice);
   if (!current || restoring === current) return false;
+  if (currentLibrary() !== noticeLibrary) {
+    dismissDeletedNotice();
+    return false;
+  }
   restoring = current;
   stopTimer();
   try {
@@ -76,6 +83,10 @@ export async function undoDelete(): Promise<boolean> {
   requestPaneFocus();
   return true;
 }
+
+onLibraryReady(() => {
+  if (untrack(notice) && currentLibrary() !== noticeLibrary) dismissDeletedNotice();
+});
 
 export function resetTrashState(): void {
   restoring = null;
