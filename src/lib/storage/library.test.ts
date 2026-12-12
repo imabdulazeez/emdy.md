@@ -789,6 +789,26 @@ describe("library trash", () => {
     });
   });
 
+  it("restores beside a file another app created meanwhile instead of replacing it", async () => {
+    const dir = await seeded();
+    const refreshes: LibraryRefresh[] = [];
+    const library = createLibrary(dir, { onRefresh: (result) => refreshes.push(result) });
+    await library.load();
+    library.remove("welcom");
+    await library.flush();
+    dir.place("Welcome.md", "# Written elsewhere");
+    const restored = await library.restore("welcom");
+    expect(restored).toMatchObject({ id: "welcom", file: "Welcome 2.md", text: "# Welcome" });
+    expect(dir.files()["Welcome.md"]).toBe("# Written elsewhere");
+    expect(dir.files()["Welcome 2.md"]).toBe("# Welcome");
+    expect(
+      refreshes
+        .at(-1)
+        ?.added.map((doc) => doc.file)
+        .sort(),
+    ).toEqual(["Welcome 2.md", "Welcome.md"]);
+  });
+
   it("mints a new id when the trashed id is in use again", async () => {
     const dir = await seeded();
     const library = createLibrary(dir);

@@ -460,7 +460,7 @@ export function createLibrary(directory: Directory, options: LibraryOptions = {}
     },
     restore: (id) =>
       enqueue(async () => {
-        let loaded = await current();
+        let loaded = await readDisk();
         const items = await readTrash();
         const item = items.find((candidate) => candidate.id === id);
         if (!item) {
