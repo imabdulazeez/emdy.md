@@ -170,7 +170,7 @@ describe("serviceWorkerSource", () => {
     expect(source).not.toMatch(/https?:\/\//);
   });
 
-  it("precaches every path on install, revalidating unhashed files, then skips waiting", async () => {
+  it("precaches every path on install, revalidating unhashed files, and waits for older tabs to close", async () => {
     const worker = serviceWorker();
     await worker.lifecycle("install");
     const requested = worker.network.mock.calls.map(([input]) => input as RequestLike);
@@ -182,7 +182,7 @@ describe("serviceWorkerSource", () => {
       [`${ORIGIN}/manifest.webmanifest`, "no-cache"],
     ]);
     expect([...(await worker.current()).entries.keys()]).toHaveLength(ENTRIES.length);
-    expect(worker.self.skipWaiting).toHaveBeenCalledOnce();
+    expect(worker.self.skipWaiting).not.toHaveBeenCalled();
   });
 
   it("deletes only the app's older caches on activate and takes control", async () => {
@@ -290,6 +290,36 @@ describe("serviceWorkerSource", () => {
     await settled();
     expect(worker.network).toHaveBeenCalledOnce();
     expect((await worker.current()).entries.has(`${ORIGIN}/assets/late-chunk.js`)).toBe(true);
+  });
+
+  it("serves a newer build's precached assets offline while the older worker is still active", async () => {
+    const worker = serviceWorker();
+    await worker.lifecycle("install");
+    await worker.lifecycle("activate");
+    const waiting = await worker.caches.open(`${CACHE_PREFIX}ffffffffffffffff`);
+    await waiting.put("/assets/docx-new.js", basic("docx v2"));
+    const unrelated = await worker.caches.open("someone-else");
+    await unrelated.put("/assets/foreign.js", basic("foreign"));
+    worker.network.mockImplementation(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    expect(await (await worker.request("/assets/docx-new.js").response)!.text()).toBe("docx v2");
+    expect(await (await worker.request("/assets/index-abc.js").response)!.text()).toBe(
+      `network ${ORIGIN}/assets/index-abc.js`,
+    );
+    await expect(worker.request("/assets/foreign.js").response).rejects.toThrow("Failed to fetch");
+  });
+
+  it("prefers its own cache over another build's copy of the same path", async () => {
+    const worker = serviceWorker();
+    const other = await worker.caches.open(`${CACHE_PREFIX}0000000000000000`);
+    await other.put("/", basic("<html>old</html>"));
+    await worker.lifecycle("install");
+    worker.network.mockImplementation(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    const { response } = worker.request("/", { mode: "navigate" });
+    expect(await (await response)!.text()).toBe(`network ${ORIGIN}/`);
   });
 
   it("tries the network first for other same-origin files and falls back offline", async () => {

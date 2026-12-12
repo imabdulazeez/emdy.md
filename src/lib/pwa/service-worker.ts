@@ -53,7 +53,15 @@ function sameOrigin(path) {
 }
 
 function fromCache(request) {
-  return caches.open(CACHE).then((cache) => cache.match(request));
+  return caches
+    .keys()
+    .then((keys) =>
+      [CACHE, ...keys.filter((key) => key.startsWith(PREFIX) && key !== CACHE)].reduce(
+        (found, key) =>
+          found.then((hit) => hit || caches.open(key).then((cache) => cache.match(request))),
+        Promise.resolve(undefined),
+      ),
+    );
 }
 
 function store(key, response) {
@@ -100,8 +108,7 @@ self.addEventListener("install", (event) => {
               }),
           ),
         ),
-      )
-      .then(() => self.skipWaiting()),
+      ),
   );
 });
 
