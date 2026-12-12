@@ -123,8 +123,10 @@ export default function DocumentTitle() {
         <input
           ref={(el) => (input = el)}
           type="text"
+          role="combobox"
           aria-label="Document title"
           aria-autocomplete="list"
+          aria-expanded={menu() ? "true" : "false"}
           aria-controls={menu() ? listId : undefined}
           aria-activedescendant={menu() ? `${listId}-${active()}` : undefined}
           placeholder="Blank uses the first line"
@@ -159,7 +161,7 @@ export default function DocumentTitle() {
                     onClick={() => choose(index())}
                   >
                     <span>{option.label}</span>
-                    <span class="font-mono text-[12px] text-text-faint">{option.value}</span>
+                    <span class="font-mono text-[12px] text-text-muted">{option.value}</span>
                   </li>
                 )}
               </For>

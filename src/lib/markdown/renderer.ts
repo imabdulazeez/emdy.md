@@ -2,6 +2,7 @@ import MarkdownIt from "markdown-it";
 import footnote from "markdown-it-footnote";
 import taskLists from "markdown-it-task-lists";
 import { isExternalHref } from "./href";
+import { resolveImageSource } from "./image-source";
 
 export interface MarkdownRenderer {
   render(source: string): string;
@@ -30,6 +31,19 @@ export function createRenderer(): MarkdownRenderer {
       token.attrSet("rel", "noopener noreferrer");
     }
     return defaultLinkOpen(tokens, idx, options, env, self);
+  };
+
+  const defaultImage =
+    md.renderer.rules.image ??
+    ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
+
+  md.renderer.rules.image = (tokens, idx, options, env, self) => {
+    const token = tokens[idx];
+    const source = resolveImageSource(String(token.attrGet("src") ?? ""));
+    token.attrs = (token.attrs ?? []).filter(([name]) => name !== "src");
+    if (source !== null) token.attrs.unshift(["src", source]);
+    token.attrSet("referrerpolicy", "no-referrer");
+    return defaultImage(tokens, idx, options, env, self);
   };
 
   md.renderer.rules.fence = (tokens, idx) => {

@@ -27,7 +27,7 @@ export default function ImportStatus(props: ImportStatusProps) {
           role={outcome().kind === "error" ? "alert" : "status"}
           data-testid="import-status"
           class={cn(
-            "flex items-start gap-1 rounded-[8px] py-1.5 pr-1 pl-2.5 text-[12px] text-text",
+            "flex items-start gap-1 rounded-lg py-1.5 pr-1 pl-2.5 text-[12px] text-text",
             outcome().kind === "error" ? "bg-danger-soft" : "bg-surface-raised",
             props.class,
           )}

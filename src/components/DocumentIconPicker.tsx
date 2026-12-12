@@ -172,7 +172,7 @@ export default function DocumentIconPicker(props: DocumentIconPickerProps) {
             <h2 id="document-icon-title" class="text-[14px] font-bold">
               Document icon
             </h2>
-            <p class="truncate text-[12px] text-text-faint">{props.title}</p>
+            <p class="truncate text-[12px] text-text-muted">{props.title}</p>
           </div>
           <button type="button" class="icon-button" aria-label="Close" onClick={close}>
             <Icon name="close" size={15} />
@@ -246,7 +246,7 @@ export default function DocumentIconPicker(props: DocumentIconPickerProps) {
                 <Show
                   when={lucideRegistry()}
                   fallback={
-                    <p class="py-10 text-center text-text-faint">
+                    <p class="py-10 text-center text-text-muted">
                       {lucideFailed() ? "Icons couldn’t be loaded." : "Loading icons…"}
                     </p>
                   }
@@ -254,7 +254,7 @@ export default function DocumentIconPicker(props: DocumentIconPickerProps) {
                   {(registry) => (
                     <Show
                       when={names().length > 0}
-                      fallback={<p class="py-10 text-center text-text-faint">No icons match.</p>}
+                      fallback={<p class="py-10 text-center text-text-muted">No icons match.</p>}
                     >
                       <div
                         role="group"
@@ -307,7 +307,7 @@ export default function DocumentIconPicker(props: DocumentIconPickerProps) {
                 </For>
               </div>
               <label class="flex flex-col gap-1.5">
-                <span class="text-[12px] text-text-faint">Or paste any emoji</span>
+                <span class="text-[12px] text-text-muted">Or paste any emoji</span>
                 <input
                   value={pasted()}
                   aria-label="Custom emoji"
@@ -327,7 +327,7 @@ export default function DocumentIconPicker(props: DocumentIconPickerProps) {
 
             <Match when={mode() === "monogram"}>
               <div class="flex flex-col gap-1.5">
-                <label for="document-icon-letters" class="text-[12px] text-text-faint">
+                <label for="document-icon-letters" class="text-[12px] text-text-muted">
                   Letters
                 </label>
                 <input
@@ -343,7 +343,7 @@ export default function DocumentIconPicker(props: DocumentIconPickerProps) {
                 />
                 <span
                   id="document-icon-letters-hint"
-                  class={cn("text-[12px]", validMonogram() ? "text-text-faint" : "text-danger")}
+                  class={cn("text-[12px]", validMonogram() ? "text-text-muted" : "text-danger")}
                 >
                   One or two letters or numbers.
                 </span>

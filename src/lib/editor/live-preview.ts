@@ -11,7 +11,7 @@ import {
 import { COPY_FEEDBACK_MS, copyText } from "~/lib/clipboard";
 import { fenceLabel } from "./fence-info";
 import { ImageWidget, readImage } from "./image-widget";
-import { isBareUrl } from "./link-destination";
+import { isBareUrl, referenceParsing } from "./link-destination";
 import { liveTables } from "./table-widget";
 
 export { COPY_FEEDBACK_MS };
@@ -602,4 +602,4 @@ const livePreviewPlugin = ViewPlugin.fromClass(
 );
 
 /** Inline markup hiding plus block-level table rendering for the editable preview. */
-export const livePreview: Extension = [livePreviewPlugin, liveTables];
+export const livePreview: Extension = [livePreviewPlugin, liveTables, referenceParsing];

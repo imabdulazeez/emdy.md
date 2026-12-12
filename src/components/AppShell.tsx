@@ -3,7 +3,6 @@ import { runWhenIdle } from "~/lib/debounce";
 import { desktopBridge } from "~/lib/desktop/bridge";
 import { hasOpenComposerMenu } from "~/lib/editor/composer";
 import { matchesMediaQuery, MOBILE_MEDIA_QUERY } from "~/lib/media";
-import { getRenderClient } from "~/lib/preview/render-client";
 import { startPersistenceSync } from "~/lib/storage/persisted";
 import {
   handleGlobalShortcut,
@@ -109,7 +108,6 @@ export default function AppShell() {
 
   onSettled(() => {
     if (!currentLibrary()) void startLibrary();
-    const cancelRenderWarmup = runWhenIdle(() => void getRenderClient());
     const stopPersistence = startPersistenceSync(window);
     const stopDesktopSync = startDesktopSync();
     const stopThemeWatch = watchSystemTheme(window);
@@ -175,7 +173,6 @@ export default function AppShell() {
     });
 
     return () => {
-      cancelRenderWarmup();
       stopPersistence();
       stopDesktopSync();
       stopThemeWatch();
@@ -224,12 +221,9 @@ export default function AppShell() {
       <Show when={!focusMode()}>
         <AppSidebar />
       </Show>
-      <SidebarInset
-        class="p-2 pl-0 max-md:p-0 [[data-focus-mode]_&]:p-0"
-        data-testid="document-inset"
-      >
+      <SidebarInset class="p-2 pl-0 max-md:p-0 in-data-focus-mode:p-0" data-testid="document-inset">
         <div
-          class="sheet flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-md:rounded-none max-md:border-0 max-md:shadow-none [[data-focus-mode]_&]:rounded-none [[data-focus-mode]_&]:border-0 [[data-focus-mode]_&]:shadow-none"
+          class="sheet flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-md:rounded-none max-md:border-0 max-md:shadow-none in-data-focus-mode:rounded-none in-data-focus-mode:border-0 in-data-focus-mode:shadow-none"
           data-testid="document-sheet"
         >
           <StorageError />

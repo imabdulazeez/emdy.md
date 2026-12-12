@@ -43,7 +43,7 @@ export default function SettingsPage() {
       <div class="scrollbar-quiet min-h-0 flex-1 overflow-y-auto">
         <div class="mx-auto flex w-full max-w-2xl flex-col gap-10 px-6 py-8 text-[13px]">
           <section aria-labelledby="settings-preferences" class="flex flex-col gap-1">
-            <h2 id="settings-preferences" class="mb-1 text-[12px] text-text-faint">
+            <h2 id="settings-preferences" class="mb-1 text-[12px] text-text-muted">
               Preferences
             </h2>
             <div class="flex flex-col divide-y divide-border">
@@ -53,19 +53,19 @@ export default function SettingsPage() {
             </div>
           </section>
           <section aria-labelledby="settings-library" class="flex flex-col gap-3">
-            <h2 id="settings-library" class="text-[12px] text-text-faint">
+            <h2 id="settings-library" class="text-[12px] text-text-muted">
               Library
             </h2>
             <LibrarySettings />
           </section>
           <section aria-labelledby="settings-storage" class="flex flex-col gap-3">
-            <h2 id="settings-storage" class="text-[12px] text-text-faint">
+            <h2 id="settings-storage" class="text-[12px] text-text-muted">
               Storage
             </h2>
             <StorageSettings />
           </section>
           <section aria-labelledby="settings-about" class="flex flex-col gap-1">
-            <h2 id="settings-about" class="mb-1 text-[12px] text-text-faint">
+            <h2 id="settings-about" class="mb-1 text-[12px] text-text-muted">
               About
             </h2>
             <a
@@ -77,7 +77,7 @@ export default function SettingsPage() {
             >
               <Icon name="github" size={16} class="shrink-0 text-text-muted" />
               <span class="text-text">Read the code</span>
-              <span class="ml-auto truncate text-text-faint">
+              <span class="ml-auto truncate text-text-muted">
                 {REPOSITORY_URL.replace("https://github.com/", "")}
               </span>
               <Icon
