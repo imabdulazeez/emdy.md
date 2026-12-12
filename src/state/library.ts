@@ -36,6 +36,7 @@ import {
   resetOpenedFileState,
   saveOpenedFile,
 } from "./opened-files";
+import { clearTagFilter } from "./tags";
 
 export type LibraryStatus =
   | { kind: "loading" }
@@ -131,6 +132,7 @@ export async function reopenLibrary(): Promise<void> {
   library = null;
   resetLinkState();
   resetOpenedFileState();
+  clearTagFilter();
   tracked = new Map();
   await startLibrary();
 }

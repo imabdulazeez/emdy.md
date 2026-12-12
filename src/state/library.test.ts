@@ -31,12 +31,14 @@ import {
   librarySaveError,
   retryLibrarySave,
   refreshLibrary,
+  reopenLibrary,
   resetLibraryState,
   startLibrary,
   trackLibrary,
   useLibraryDirectory,
   type TrackingWindow,
 } from "./library";
+import { resetTagState, setTagFilter, tagFilter } from "./tags";
 import { lastDocumentId, resetWorkspaceState } from "./workspace";
 import { hashText } from "~/lib/storage/hash";
 import { clearJournal, readJournal, writeJournal } from "~/lib/storage/journal";
@@ -53,6 +55,7 @@ afterEach(() => {
   clearDocumentState();
   resetWorkspaceState();
   resetEditorApiState();
+  resetTagState();
   clearJournal();
 });
 
@@ -159,6 +162,16 @@ describe("library startup", () => {
     await startLibrary();
     flush();
     expect(libraryStatus()).toEqual({ kind: "error", message: "disk on fire" });
+  });
+
+  it("clears the tag filter when the library is reopened", async () => {
+    await storage();
+    await startLibrary();
+    flush(() => setTagFilter("work"));
+    await reopenLibrary();
+    flush();
+    expect(libraryStatus()).toEqual({ kind: "ready" });
+    expect(tagFilter()).toBeNull();
   });
 });
 
