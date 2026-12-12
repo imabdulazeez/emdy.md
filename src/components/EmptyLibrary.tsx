@@ -2,6 +2,7 @@ import { Show } from "solid-js";
 import { isDesktop } from "~/lib/desktop/bridge";
 import { libraryLocation } from "~/state/desktop";
 import { createDocument } from "~/state/document";
+import { clearTagFilter } from "~/state/tags";
 import { requestEditorFocus } from "~/state/ui";
 import { Icon } from "./icons";
 import ImportInput from "./ImportInput";
@@ -17,6 +18,7 @@ export default function EmptyLibrary(props: EmptyLibraryProps) {
   const desktop = props.desktop ?? isDesktop();
 
   const create = () => {
+    clearTagFilter();
     createDocument();
     requestEditorFocus();
   };

@@ -27,7 +27,7 @@ import { layoutMode, resetLayoutState } from "~/state/layout";
 import { resetLibraryState, startLibrary, useLibraryDirectory } from "~/state/library";
 import { resetNavigationState, view } from "~/state/navigation";
 import { resetStatsState } from "~/state/stats";
-import { resetTagState, tagTree } from "~/state/tags";
+import { resetTagState, setTagFilter, tagFilter, tagTree } from "~/state/tags";
 import { BUILT_IN_THEMES, DEFAULT_THEME } from "~/lib/themes/palettes";
 import { resetThemeState, selectTheme, setThemePreference } from "~/state/theme";
 import {
@@ -545,6 +545,16 @@ describe("AppShell", () => {
     expect(documents()).toHaveLength(before);
     await user.keyboard("{Control>}n{/Control}");
     expect(documents()).toHaveLength(before + 1);
+  });
+
+  it("clears the tag filter when the shortcut creates a document", async () => {
+    const user = userEvent.setup();
+    await mount();
+    flush(() => setTagFilter("work"));
+    const before = documents().length;
+    await user.keyboard("{Control>}{Alt>}n{/Alt}{/Control}");
+    expect(documents()).toHaveLength(before + 1);
+    expect(tagFilter()).toBeNull();
   });
 
   it("creates the first document with Mod-Alt-N from the welcome sheet", async () => {

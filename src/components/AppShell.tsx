@@ -26,7 +26,7 @@ import {
 } from "~/state/library";
 import { closeSettings, startHistorySync, toggleSettings, view } from "~/state/navigation";
 import { updateStatsFromText } from "~/state/stats";
-import { indexTags } from "~/state/tags";
+import { clearTagFilter, indexTags } from "~/state/tags";
 import { cn } from "~/lib/utils";
 import { closeSplit, isSplit, switchPane } from "~/state/split";
 import { applyTheme, watchSystemTheme } from "~/state/theme";
@@ -134,6 +134,7 @@ export default function AppShell() {
         if (libraryStatus().kind !== "ready") return;
         setShortcutsOpen(false);
         closeSettings();
+        clearTagFilter();
         createDocument();
         requestEditorFocus();
       },
