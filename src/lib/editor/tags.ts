@@ -40,14 +40,6 @@ export function tagsInRange(state: EditorState, from: number, to: number): TagMa
   return tags;
 }
 
-export function tagAt(state: EditorState, pos: number): string | null {
-  const line = state.doc.lineAt(pos);
-  const match = lineTags(state, line.number, frontmatterEnd(state)).find(
-    (tag) => tag.from <= pos && pos <= tag.to,
-  );
-  return match?.name ?? null;
-}
-
 function tagMark(name: string, readOnly: boolean): Decoration {
   const attributes: Record<string, string> = { "data-tag": name };
   if (readOnly) {

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { isMacPlatform } from "~/lib/shortcuts";
 import { createEditorExtensions } from "./extensions";
 import { readOnlyPreview } from "./follow-links";
-import { documentTags, TAG_CLASS, tagAt, tagsInRange } from "./tags";
+import { documentTags, TAG_CLASS, tagsInRange } from "./tags";
 
 let view: EditorView | undefined;
 
@@ -67,15 +67,6 @@ describe("tagsInRange", () => {
   it("skips frontmatter", () => {
     const doc = "---\ntitle: '#no'\ntags: [a]\n---\n#yes";
     expect(tagsInRange(stateOf(doc), 0, doc.length).map((tag) => tag.name)).toEqual(["yes"]);
-  });
-});
-
-describe("tagAt", () => {
-  it("names the tag around a position", () => {
-    const state = stateOf("a #tag b");
-    expect(tagAt(state, 2)).toBe("tag");
-    expect(tagAt(state, 6)).toBe("tag");
-    expect(tagAt(state, 0)).toBeNull();
   });
 });
 
