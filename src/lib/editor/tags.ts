@@ -116,7 +116,7 @@ function tagClicks(onTag: (name: string) => void): Extension {
       onTag(element.dataset.tag!);
     };
     const activate = (event: KeyboardEvent) => {
-      if (event.key !== "Enter" || !view.state.readOnly) return;
+      if ((event.key !== "Enter" && event.key !== " ") || !view.state.readOnly) return;
       const element = tagElement(view, event.target);
       if (!element) return;
       event.preventDefault();

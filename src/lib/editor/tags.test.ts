@@ -111,7 +111,7 @@ describe("documentTags", () => {
     expect(onTag).toHaveBeenCalledWith("work");
   });
 
-  it("follows a click and Enter in the read-only preview", () => {
+  it("follows a click, Enter, and Space in the read-only preview", () => {
     const { view: editor, onTag } = mount("Plan #work", true);
     const tag = tagElements(editor)[0];
     expect(tag.getAttribute("role")).toBe("button");
@@ -122,6 +122,10 @@ describe("documentTags", () => {
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
     );
     expect(onTag).toHaveBeenCalledTimes(2);
+    const space = new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true });
+    tag.dispatchEvent(space);
+    expect(space.defaultPrevented).toBe(true);
+    expect(onTag).toHaveBeenCalledTimes(3);
   });
 
   it("ignores clicks away from a tag", () => {
