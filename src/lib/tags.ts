@@ -48,35 +48,33 @@ function blank(value: string): string {
   return value.replace(/[^\n]/g, " ");
 }
 
+function codeSpanEnd(line: string, open: number): { end: number; matched: boolean } {
+  let length = 1;
+  while (line[open + length] === "`") length++;
+  const fence = "`".repeat(length);
+  let search = open + length;
+  while (search < line.length) {
+    const found = line.indexOf(fence, search);
+    if (found === -1) break;
+    let end = found + length;
+    while (line[end] === "`") end++;
+    if (end - found === length) return { end, matched: true };
+    search = end;
+  }
+  return { end: open + length, matched: false };
+}
+
 function maskCodeSpans(line: string): string {
   let out = "";
   let index = 0;
   while (index < line.length) {
     const open = line.indexOf("`", index);
     if (open === -1) break;
-    let length = 1;
-    while (line[open + length] === "`") length++;
-    const fence = "`".repeat(length);
-    let search = open + length;
-    let close = -1;
-    while (search < line.length) {
-      const found = line.indexOf(fence, search);
-      if (found === -1) break;
-      let end = found + length;
-      while (line[end] === "`") end++;
-      if (end - found === length) {
-        close = found;
-        break;
-      }
-      search = end;
-    }
-    if (close === -1) {
-      out += line.slice(index, open + length);
-      index = open + length;
-      continue;
-    }
-    out += line.slice(index, open) + blank(line.slice(open, close + length));
-    index = close + length;
+    const span = codeSpanEnd(line, open);
+    out += span.matched
+      ? line.slice(index, open) + blank(line.slice(open, span.end))
+      : line.slice(index, span.end);
+    index = span.end;
   }
   return out + line.slice(index);
 }
@@ -108,8 +106,32 @@ function frontmatterTags(value: unknown): string[] {
   return names;
 }
 
-function maskComments(text: string): string {
-  return text.replace(/<!--[\s\S]*?(?:-->|$)/g, blank);
+function maskComments(line: string, open: boolean): { text: string; open: boolean } {
+  let out = "";
+  let index = 0;
+  while (index < line.length) {
+    if (open) {
+      const close = line.indexOf("-->", index);
+      const end = close === -1 ? line.length : close + 3;
+      out += blank(line.slice(index, end));
+      index = end;
+      open = close === -1;
+      continue;
+    }
+    const comment = line.indexOf("<!--", index);
+    if (comment === -1) break;
+    const code = line.indexOf("`", index);
+    if (code !== -1 && code < comment) {
+      const span = codeSpanEnd(line, code);
+      out += line.slice(index, span.end);
+      index = span.end;
+      continue;
+    }
+    out += line.slice(index, comment) + blank("<!--");
+    index = comment + 4;
+    open = true;
+  }
+  return { text: out + line.slice(index), open };
 }
 
 export function extractTags(text: string): string[] {
@@ -120,14 +142,22 @@ export function extractTags(text: string): string[] {
   };
   const frontmatter = parseFrontmatter(text);
   if (frontmatter) for (const name of frontmatterTags(frontmatter.data.tags)) add(name);
-  const body = maskComments(frontmatter ? text.slice(frontmatter.end) : text);
+  const body = frontmatter ? text.slice(frontmatter.end) : text;
 
   let fence: { char: string; length: number } | null = null;
   let html = false;
   let previousBlank = true;
   let previousCode = false;
   let inList = false;
+  let comment = false;
   for (const line of body.split(/\r?\n/)) {
+    if (comment) {
+      const masked = maskComments(line, true);
+      comment = masked.open;
+      previousBlank = false;
+      for (const match of scanTags(masked.text)) add(match.name);
+      continue;
+    }
     const isBlank = line.trim() === "";
     const content = line.replace(CONTAINER, "");
     if (fence) {
@@ -172,7 +202,9 @@ export function extractTags(text: string): string[] {
       continue;
     }
     if (REFERENCE_DEFINITION.test(content)) continue;
-    for (const match of scanTags(line)) add(match.name);
+    const masked = maskComments(line, false);
+    comment = masked.open;
+    for (const match of scanTags(masked.text)) add(match.name);
   }
   return [...found.values()];
 }

@@ -92,6 +92,14 @@ describe("extractTags", () => {
     expect(extractTags(text)).toEqual(["inline", "visible"]);
   });
 
+  it("ignores comment openers inside code", () => {
+    expect(extractTags("Use `<!--` to open a comment.\n\n#work")).toEqual(["work"]);
+    expect(extractTags("Type `<!--` #one then `-->` #two")).toEqual(["one", "two"]);
+    expect(extractTags("```html\n<!-- snippet\n```\n\n#work")).toEqual(["work"]);
+    expect(extractTags("    <!-- indented\n\n#work")).toEqual(["work"]);
+    expect(extractTags("a <!-- #x --> #y <!-- #z\n#w\n--> #v")).toEqual(["y", "v"]);
+  });
+
   it("reads unicode and nested tags", () => {
     expect(extractTags("#café #日本語 #project/alpha #über-wichtig #a_b")).toEqual([
       "café",
