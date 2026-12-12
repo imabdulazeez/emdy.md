@@ -4,7 +4,7 @@ import { desktopBridge, revealFileLabel } from "~/lib/desktop/bridge";
 import { getFocusable } from "~/lib/focus-trap";
 import { collapseElement } from "~/lib/motion";
 import { groupByRecency, sameSections } from "~/lib/recency";
-import { normalizeQuery, searchDocuments, type SearchExcerpt } from "~/lib/search";
+import { matchCountLabel, normalizeQuery, searchDocuments, type SearchExcerpt } from "~/lib/search";
 import {
   ariaKeyShortcuts,
   isMacPlatform,
@@ -27,6 +27,7 @@ import {
 } from "~/state/document";
 import { revealDocument } from "~/state/desktop";
 import { editorApi } from "~/state/editor-api";
+import { cancelReveal, requestReveal } from "~/state/jump";
 import { libraryStatus } from "~/state/library";
 import { closeSettings, openSettings, view } from "~/state/navigation";
 import { isOpenedFile, openedFileIds } from "~/state/opened-files";
@@ -50,6 +51,7 @@ import { cn } from "~/lib/utils";
 import DocumentIcon from "./DocumentIcon";
 import DocumentIconPicker from "./DocumentIconPicker";
 import Logo from "./Logo";
+import ReplacePanel from "./ReplacePanel";
 import { Icon } from "./icons";
 import ThemeToggle from "./ThemeToggle";
 import {
@@ -76,6 +78,7 @@ import {
 interface DocumentItemProps {
   doc: DocumentListing;
   excerpt?: SearchExcerpt;
+  matchCount?: number;
   confirming: boolean;
   pinned: boolean;
   /** Opened from another folder: closing it leaves the file where it is. */
@@ -136,7 +139,18 @@ function DocumentItem(props: DocumentItemProps) {
               >
                 {(excerpt) => (
                   <span class="flex min-w-0 flex-1 flex-col">
-                    <span class="truncate">{props.doc.title}</span>
+                    <span class="flex min-w-0 items-baseline gap-2">
+                      <span class="min-w-0 flex-1 truncate">{props.doc.title}</span>
+                      <Show when={(props.matchCount ?? 0) > 1}>
+                        <span
+                          data-match-count=""
+                          class="shrink-0 text-[11px] text-text-faint tabular-nums"
+                          title={`${matchCountLabel(props.matchCount ?? 0)} matches`}
+                        >
+                          {matchCountLabel(props.matchCount ?? 0)}
+                        </span>
+                      </Show>
+                    </span>
                     <span data-excerpt class="truncate text-[11.5px] text-text-faint">
                       {excerpt().before}
                       <mark class="rounded-[3px] bg-selection text-text">{excerpt().match}</mark>
@@ -220,12 +234,14 @@ export default function AppSidebar() {
   const [pendingDelete, setPendingDelete] = createSignal<string | null>(null);
   const [query, setQuery] = createSignal("");
   const [menu, setMenu] = createSignal<ContextMenuState | null>(null);
+  const [replacing, setReplacing] = createSignal(false);
   const [iconTarget, setIconTarget] = createSignal<{
     id: string;
     anchor: HTMLElement | null;
   } | null>(null);
   let newDocumentButton: HTMLButtonElement | undefined;
   let searchInput: HTMLInputElement | undefined;
+  let replaceButton: HTMLButtonElement | undefined;
   let nav: HTMLElement | undefined;
   const pinned = createMemo(
     () => {
@@ -314,18 +330,28 @@ export default function AppSidebar() {
     if (sidebar.isMobile()) sidebar.setOpen(false);
   };
 
-  const open = (id: string, split = false) => {
+  const open = (id: string, split = false): boolean => {
     setPendingDelete(null);
     closeSettings();
-    if (split && !sidebar.isMobile() && openInSplit(id)) requestPaneFocus();
-    else {
+    let opened = false;
+    if (split && !sidebar.isMobile() && openInSplit(id)) {
+      requestPaneFocus();
+      opened = true;
+    } else {
       const otherPane = showsInOtherPane(id);
       if (openDocument(id)) {
+        opened = true;
         if (otherPane) requestPaneFocus();
         else editorApi()?.focus();
       }
     }
     closeOnMobile();
+    return opened;
+  };
+
+  const openMatch = (id: string, split = false) => {
+    requestReveal({ documentId: id, query: query(), occurrence: 0 });
+    if (!open(id, split)) cancelReveal(id);
   };
 
   const libraryReady = () => libraryStatus().kind === "ready";
@@ -420,8 +446,13 @@ export default function AppSidebar() {
   };
 
   const openFirstResult = () => {
-    const first = results().titles[0] ?? results().contents[0]?.item;
-    if (first) open(first.id);
+    const title = results().titles[0];
+    if (title) {
+      open(title.id);
+      return;
+    }
+    const content = results().contents[0];
+    if (content) openMatch(content.item.id);
   };
 
   const onSearchKeyDown = (event: KeyboardEvent) => {
@@ -437,15 +468,20 @@ export default function AppSidebar() {
     }
   };
 
-  const renderItem = (doc: () => DocumentListing, excerpt?: () => SearchExcerpt) => (
+  const renderItem = (
+    doc: () => DocumentListing,
+    excerpt?: () => SearchExcerpt,
+    matchCount?: () => number,
+  ) => (
     <DocumentItem
       doc={doc()}
       excerpt={excerpt?.()}
+      matchCount={matchCount?.()}
       confirming={pendingDelete() === doc().id}
       pinned={pinnedDocumentIds().includes(doc().id)}
       opened={isOpenedFile(doc().id)}
       removing={removing().has(doc().id)}
-      onOpen={open}
+      onOpen={excerpt ? openMatch : open}
       onRequestDelete={setPendingDelete}
       onTogglePin={(id, pin) => setPinned(id, pin, "[data-pin-action]")}
       onConfirmDelete={confirmDelete}
@@ -573,37 +609,55 @@ export default function AppSidebar() {
         </button>
       </SidebarHeader>
       <div role="search" class="shrink-0 px-3 pb-2">
-        <div class="relative">
-          <Icon
-            name="search"
-            size={14}
-            class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-text-faint"
-          />
-          <input
-            ref={(el) => (searchInput = el)}
-            type="search"
-            aria-label="Search documents"
-            aria-keyshortcuts={ariaKeyShortcuts(shortcutKeys("search"), mac)}
-            title={shortcutTitle("Search documents", shortcutKeys("search"), mac)}
-            placeholder="Search"
-            autocomplete="off"
-            spellcheck={false}
-            class="h-8 w-full rounded-[10px] bg-surface-raised pr-8 pl-8 text-[12.5px] text-text outline-none placeholder:text-text-faint focus-visible:ring-2 focus-visible:ring-accent [&::-webkit-search-cancel-button]:appearance-none"
-            value={query()}
-            onInput={(event) => setQuery(event.currentTarget.value)}
-            onKeyDown={onSearchKeyDown}
-          />
-          <Show when={query()}>
-            <button
-              type="button"
-              class="icon-button absolute top-1/2 right-1 size-6 min-w-6 -translate-y-1/2 text-text-faint"
-              aria-label="Clear search"
-              title="Clear search"
-              onClick={() => setQuery("")}
-            >
-              <Icon name="close" size={13} />
-            </button>
-          </Show>
+        <div class="flex items-center gap-1">
+          <div class="relative min-w-0 flex-1">
+            <Icon
+              name="search"
+              size={14}
+              class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-text-faint"
+            />
+            <input
+              ref={(el) => (searchInput = el)}
+              type="search"
+              aria-label="Search documents"
+              aria-keyshortcuts={ariaKeyShortcuts(shortcutKeys("search"), mac)}
+              title={shortcutTitle("Search documents", shortcutKeys("search"), mac)}
+              placeholder="Search"
+              autocomplete="off"
+              spellcheck={false}
+              class="h-8 w-full rounded-[10px] bg-surface-raised pr-8 pl-8 text-[12.5px] text-text outline-none placeholder:text-text-faint focus-visible:ring-2 focus-visible:ring-accent [&::-webkit-search-cancel-button]:appearance-none"
+              value={query()}
+              onInput={(event) => setQuery(event.currentTarget.value)}
+              onKeyDown={onSearchKeyDown}
+            />
+            <Show when={query()}>
+              <button
+                type="button"
+                class="icon-button absolute top-1/2 right-1 size-6 min-w-6 -translate-y-1/2 text-text-faint"
+                aria-label="Clear search"
+                title="Clear search"
+                onClick={() => setQuery("")}
+              >
+                <Icon name="close" size={13} />
+              </button>
+            </Show>
+          </div>
+          <button
+            ref={(el) => (replaceButton = el)}
+            type="button"
+            class="icon-button size-8 min-w-8 text-text-faint"
+            aria-label="Replace in library"
+            title="Replace in library"
+            aria-haspopup="dialog"
+            aria-expanded={replacing() ? "true" : "false"}
+            disabled={!libraryReady()}
+            onClick={() => {
+              setMenu(null);
+              setReplacing((open) => !open);
+            }}
+          >
+            <Icon name="replace" size={15} />
+          </button>
         </div>
       </div>
       <nav ref={(el) => (nav = el)} aria-label="Main" class="flex min-h-0 flex-1 flex-col">
@@ -638,6 +692,7 @@ export default function AppSidebar() {
                             renderItem(
                               () => match().item,
                               () => match().excerpt,
+                              () => match().count,
                             )
                           }
                         </For>
@@ -743,6 +798,15 @@ export default function AppSidebar() {
         </div>
       </SidebarFooter>
       <ContextMenu state={menu()} onClose={() => setMenu(null)} />
+      <Show when={replacing()}>
+        <Portal>
+          <ReplacePanel
+            initialFind={normalizeQuery(query())}
+            returnFocus={replaceButton}
+            onClose={() => setReplacing(false)}
+          />
+        </Portal>
+      </Show>
       <Show when={iconTarget()} keyed>
         {(target) => (
           <Show when={documents().find((doc) => doc.id === target.id)}>

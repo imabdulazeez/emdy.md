@@ -55,6 +55,7 @@ import Outline from "./Outline";
 import SettingsPage from "./SettingsPage";
 import ShortcutsPanel from "./ShortcutsPanel";
 import TitleBar from "./TitleBar";
+import UndoNoticeToast from "./UndoNoticeToast";
 import StorageError from "./StorageError";
 import { SidebarInset, SidebarProvider } from "./ui/sidebar";
 
@@ -241,6 +242,7 @@ export default function AppShell() {
         </div>
       </SidebarInset>
       <ShortcutsPanel />
+      <UndoNoticeToast />
     </SidebarProvider>
   );
 }

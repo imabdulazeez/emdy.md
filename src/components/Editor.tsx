@@ -6,6 +6,7 @@ import {
   type Extension,
   type StateCommand,
 } from "@codemirror/state";
+import { isolateHistory } from "@codemirror/commands";
 import { EditorView, placeholder } from "@codemirror/view";
 import { createEffect, createMemo, onSettled, untrack } from "solid-js";
 import { runWhenIdle } from "~/lib/debounce";
@@ -14,6 +15,8 @@ import { getActiveFormats } from "~/lib/editor/format-state";
 import { livePreview } from "~/lib/editor/live-preview";
 import { readOutline } from "~/lib/editor/outline";
 import { followLinks, readOnlyPreview } from "~/lib/editor/follow-links";
+import { jumpHighlight, keepRangeInView, revealMatch } from "~/lib/editor/jump";
+import type { MatchRange } from "~/lib/search";
 import { tableCopyHandler } from "~/lib/editor/table-copy";
 import { previewRulers, sourceRulers } from "~/lib/editor/rulers";
 import { createEditorSession, type EditorSession } from "~/lib/editor/session";
@@ -39,6 +42,7 @@ import {
   type EditorApi,
 } from "~/state/editor-api";
 import { resetFormattingState, setActiveFormats } from "~/state/formatting";
+import { pendingReveal, takeReveal } from "~/state/jump";
 import { followLink, mentionSource } from "~/state/links";
 import { isEditable, isLivePreview, type LayoutMode } from "~/state/layout";
 import { showRulers } from "~/state/rulers";
@@ -188,9 +192,38 @@ export default function SourceEditor(props: EditorProps) {
     settleOnLine(editor, number);
   };
 
+  let revealGeneration = 0;
+  const settleOnRange = (
+    editor: EditorView,
+    range: MatchRange,
+    frames = REVEAL_SETTLE_FRAMES,
+    generation = revealGeneration,
+  ) => {
+    requestAnimationFrame(() => {
+      if (view !== editor || generation !== revealGeneration) return;
+      keepRangeInView(editor, range);
+      if (frames > 1) settleOnRange(editor, range, frames - 1, generation);
+    });
+  };
+
+  const consumeReveal = (editor: EditorView) => {
+    if (!session) return;
+    const request = takeReveal(session.documentId());
+    if (!request) return;
+    if (untrack(isActive)) resetViewportState();
+    revealGeneration += 1;
+    const range = revealMatch(editor, {
+      query: request.query,
+      occurrence: request.occurrence,
+      select: !editor.state.readOnly,
+    });
+    if (range) settleOnRange(editor, range);
+  };
+
   const syncPresentation = (editor: EditorView, keepPlace: boolean) => {
     const next = presentations[untrack(mode)];
     if (presentation.get(editor.state) === next) return;
+    revealGeneration += 1;
     const effects = [presentation.reconfigure(next)];
     if (!keepPlace) {
       editor.dispatch({ effects });
@@ -229,9 +262,11 @@ export default function SourceEditor(props: EditorProps) {
           },
           mentions: mentionSource,
         }),
+        jumpHighlight,
         tableCopyHandler.of(copyMenu.open),
         EditorView.updateListener.of((update) => {
           if (update.heightChanged && !update.docChanged) keepAnchoredLine(update.view);
+          if (update.docChanged || update.selectionSet) revealGeneration += 1;
         }),
         presentation.of(presentations[untrack(mode)]),
         gutter.of(rulerExtension(untrack(showRulers), untrack(isPreview))),
@@ -271,15 +306,19 @@ export default function SourceEditor(props: EditorProps) {
       anchorViewportLine(0);
       setViewportLine(topVisibleLine(editor));
     };
+    const onUserScroll = () => {
+      revealGeneration += 1;
+      releaseAnchor();
+    };
     const onPointerDown = (event: PointerEvent) => {
-      if (event.target === editor.scrollDOM) releaseAnchor();
+      if (event.target === editor.scrollDOM) onUserScroll();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (editor.state.readOnly && SCROLL_KEYS.has(event.key)) releaseAnchor();
+      if (editor.state.readOnly && SCROLL_KEYS.has(event.key)) onUserScroll();
     };
     editor.scrollDOM.addEventListener("scroll", onScroll, { passive: true });
-    editor.scrollDOM.addEventListener("wheel", releaseAnchor, { passive: true });
-    editor.scrollDOM.addEventListener("touchstart", releaseAnchor, { passive: true });
+    editor.scrollDOM.addEventListener("wheel", onUserScroll, { passive: true });
+    editor.scrollDOM.addEventListener("touchstart", onUserScroll, { passive: true });
     editor.scrollDOM.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
 
@@ -305,10 +344,12 @@ export default function SourceEditor(props: EditorProps) {
         editor.focus();
         return command(editor);
       },
-      applyEdits(edits) {
+      applyEdits(edits, options) {
         editor.dispatch({
           changes: edits,
-          annotations: Transaction.addToHistory.of(false),
+          annotations: options?.undoable
+            ? [Transaction.userEvent.of("input.replace"), isolateHistory.of("full")]
+            : Transaction.addToHistory.of(false),
         });
       },
     };
@@ -318,6 +359,7 @@ export default function SourceEditor(props: EditorProps) {
       registerEditorApi(api);
       if (takeEditorFocusRequest()) editor.focus();
     }
+    consumeReveal(editor);
 
     return () => {
       const focused = isFocusedEditor(api);
@@ -328,8 +370,8 @@ export default function SourceEditor(props: EditorProps) {
       if (frame) cancelAnimationFrame(frame);
       if (anchorFrame) cancelAnimationFrame(anchorFrame);
       editor.scrollDOM.removeEventListener("scroll", onScroll);
-      editor.scrollDOM.removeEventListener("wheel", releaseAnchor);
-      editor.scrollDOM.removeEventListener("touchstart", releaseAnchor);
+      editor.scrollDOM.removeEventListener("wheel", onUserScroll);
+      editor.scrollDOM.removeEventListener("touchstart", onUserScroll);
       editor.scrollDOM.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
       if (focused) {
@@ -406,9 +448,14 @@ export default function SourceEditor(props: EditorProps) {
       }
       publishSelection(view.state);
       publishOutline();
+      consumeReveal(view);
     },
     { defer: true },
   );
+
+  createEffect(pendingReveal, (request) => {
+    if (request && view && session?.documentId() === request.documentId) consumeReveal(view);
+  });
 
   createEffect(
     () => documents().map((doc) => doc.id),

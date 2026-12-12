@@ -21,6 +21,9 @@ import {
 } from "~/state/document";
 import { editorApi, resetEditorApiState } from "~/state/editor-api";
 import { activeFormats, resetFormattingState } from "~/state/formatting";
+import { pendingReveal, requestReveal, resetJumpState } from "~/state/jump";
+import { jumpFlash } from "~/lib/editor/jump";
+import { getSearchQuery } from "@codemirror/search";
 import { resetRulersState, setShowRulers } from "~/state/rulers";
 import { outline, outlineDocumentId, resetStatsState } from "~/state/stats";
 import { editorFocusRequested, requestEditorFocus, resetUiState } from "~/state/ui";
@@ -46,6 +49,7 @@ afterEach(() => {
   resetViewportState();
   resetWorkspaceState();
   resetUiState();
+  resetJumpState();
   vi.useRealTimers();
 });
 
@@ -292,6 +296,25 @@ describe("Editor", () => {
     expect(api!.getText()).toBe("a\nb\nc");
   });
 
+  it("applies app edits outside the undo history unless asked to make them undoable", () => {
+    flush(() => setDocText("one two three"));
+    render(() => <Editor />);
+    const api = editorApi()!;
+    api.applyEdits([{ from: 0, to: 3, insert: "1" }]);
+    expect(api.getText()).toBe("1 two three");
+    expect(undo(viewOf())).toBe(false);
+    api.applyEdits(
+      [
+        { from: 2, to: 5, insert: "2" },
+        { from: 6, to: 11, insert: "3" },
+      ],
+      { undoable: true },
+    );
+    expect(api.getText()).toBe("1 2 3");
+    expect(undo(viewOf())).toBe(true);
+    expect(api.getText()).toBe("1 two three");
+  });
+
   it("takes focus when a new document asks for it", () => {
     render(() => <Editor />);
     const textbox = screen.getByRole("textbox", { name: "Markdown editor" });
@@ -488,6 +511,86 @@ describe("Editor", () => {
     flush(() => deleteDocument(first.id));
     expect(documents().some((doc) => doc.id === first.id)).toBe(false);
     expect(viewOf().state.doc.toString()).toBe(second.text);
+  });
+});
+
+describe("Editor reveals a search match", () => {
+  const text = "intro line\n\nfirst needle here\n\nmore text\n\nsecond Needle there";
+
+  it("selects the match in the document it opens", () => {
+    flush(() => setDocText("nothing here"));
+    const target = TEST_DOCUMENTS.find((doc) => doc.id !== activeDocumentId())!.id;
+    flush(() => updateDocumentText(target, text));
+    render(() => <Editor />);
+    flush(() => {
+      requestReveal({ documentId: target, query: "needle", occurrence: 0 });
+      openDocument(target);
+    });
+    const view = viewOf();
+    expect(view.state.doc.toString()).toBe(text);
+    const { from, to } = view.state.selection.main;
+    expect(view.state.sliceDoc(from, to)).toBe("needle");
+    expect(from).toBe(text.indexOf("needle"));
+    expect(getSearchQuery(view.state).search).toBe("needle");
+    expect(pendingReveal()).toBeNull();
+  });
+
+  it("selects the requested occurrence when the document is already open", () => {
+    flush(() => setDocText(text));
+    render(() => <Editor mode="preview" />);
+    flush(() => requestReveal({ documentId: activeDocumentId(), query: "needle", occurrence: 1 }));
+    const { from, to } = viewOf().state.selection.main;
+    expect(viewOf().state.sliceDoc(from, to)).toBe("Needle");
+    expect(from).toBe(text.lastIndexOf("Needle"));
+  });
+
+  it("flashes the match instead of selecting it in the read-only preview", () => {
+    flush(() => setDocText(text));
+    render(() => <Editor mode="reader" />);
+    const before = viewOf().state.selection.main;
+    flush(() => requestReveal({ documentId: activeDocumentId(), query: "needle", occurrence: 0 }));
+    expect(viewOf().state.selection.main.eq(before)).toBe(true);
+    expect(jumpFlash(viewOf().state)).toEqual({
+      from: text.indexOf("needle"),
+      to: text.indexOf("needle") + 6,
+    });
+  });
+
+  it("releases an anchored reading line so the match stays in view", () => {
+    flush(() => setDocText(text));
+    render(() => <Editor />);
+    flush(() => anchorViewportLine(3));
+    flush(() => requestReveal({ documentId: activeDocumentId(), query: "needle", occurrence: 0 }));
+    expect(anchoredLine()).toBe(0);
+  });
+
+  it("leaves a request for another document pending", () => {
+    render(() => <Editor />);
+    const other = TEST_DOCUMENTS.find((doc) => doc.id !== activeDocumentId())!.id;
+    flush(() => requestReveal({ documentId: other, query: "a", occurrence: 0 }));
+    expect(pendingReveal()?.documentId).toBe(other);
+  });
+
+  it("reveals the match in the split pane that shows the document", () => {
+    const [focused, background] = TEST_DOCUMENTS;
+    flush(() => updateDocumentText(background.id, text));
+    render(() => (
+      <>
+        <div data-testid="pane-focused">
+          <Editor documentId={focused.id} active />
+        </div>
+        <div data-testid="pane-background">
+          <Editor documentId={background.id} active={false} />
+        </div>
+      </>
+    ));
+    flush(() => requestReveal({ documentId: background.id, query: "needle", occurrence: 0 }));
+    const view = EditorView.findFromDOM(
+      screen.getByTestId("pane-background").querySelector<HTMLElement>(".cm-content")!,
+    )!;
+    const { from, to } = view.state.selection.main;
+    expect(view.state.sliceDoc(from, to)).toBe("needle");
+    expect(pendingReveal()).toBeNull();
   });
 });
 

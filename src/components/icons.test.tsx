@@ -54,6 +54,7 @@ const NAMES: IconName[] = [
   "arrow-up-right",
   "pin",
   "pin-off",
+  "replace",
 ];
 
 describe("Icon", () => {
