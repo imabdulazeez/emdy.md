@@ -78,6 +78,7 @@ function loadZip(): Promise<ZipModule> {
 const [status, setStatus] = createSignal<LibraryStatus>({ kind: "loading" });
 const [saveError, setSaveError] = createSignal<string | null>(null);
 const [importOutcome, setImportOutcome] = createSignal<ImportStatus | null>(null);
+let importSurface = 0;
 
 export const librarySaveError = () => saveError() ?? openedFileError();
 export const importStatus = importOutcome;
@@ -409,16 +410,20 @@ export async function importLibraryText(raw: string): Promise<ImportSummary> {
 export async function importLibraryFiles(files: readonly Blob[]): Promise<void> {
   if (files.length === 0) return;
   setImportOutcome(null);
+  const surface = importSurface;
+  const report = (outcome: ImportStatus) => {
+    if (surface === importSurface) setImportOutcome(outcome);
+  };
   try {
     const batch = await readImportFiles(files);
     const summary = await importDocuments(batch.documents);
-    setImportOutcome({
+    report({
       kind: "imported",
       ...summary,
       ...(batch.ignored > 0 ? { ignored: batch.ignored } : {}),
     });
   } catch (error) {
-    setImportOutcome({ kind: "error", message: describe(error) });
+    report({ kind: "error", message: describe(error) });
   }
 }
 
@@ -427,6 +432,11 @@ export function importLibraryFile(file: Blob): Promise<void> {
 }
 
 export function dismissImportStatus(): void {
+  setImportOutcome(null);
+}
+
+export function resetImportStatus(): void {
+  importSurface++;
   setImportOutcome(null);
 }
 

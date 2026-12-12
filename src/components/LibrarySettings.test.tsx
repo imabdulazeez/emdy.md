@@ -87,7 +87,8 @@ describe("LibrarySettings", () => {
     restore?.();
     clearDocumentState();
     resetLibraryState();
-    restore = useLibraryDirectory(async () => createMemoryDirectory());
+    const empty = createMemoryDirectory();
+    restore = useLibraryDirectory(async () => empty);
     await startLibrary();
     flush();
     const { unmount } = render(() => (
@@ -106,7 +107,10 @@ describe("LibrarySettings", () => {
       new File([text], "emdy.json", { type: "application/json" }),
     );
     await screen.findByTestId("library-open");
-    await vi.waitFor(() => expect(importStatus()).not.toBeNull());
+    await vi.waitFor(() => expect(empty.files()["Imported.md"]).toBe("one"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    flush();
+    expect(importStatus()).toBeNull();
     unmount();
 
     render(() => <LibrarySettings />);

@@ -31,6 +31,7 @@ import {
   importLibraryText,
   importStatus,
   readImportFiles,
+  resetImportStatus,
   libraryStatus,
   librarySaveError,
   retryLibrarySave,
@@ -659,6 +660,18 @@ describe("export and import", () => {
     expect(importStatus()).toEqual({ kind: "error", message: "This file isn’t an emdy export." });
     flush(() => dismissImportStatus());
     expect(importStatus()).toBeNull();
+  });
+
+  it("drops the outcome of an import whose status surface went away before it finished", async () => {
+    await storage();
+    await startLibrary();
+    flush();
+    const pending = importLibraryFiles([new File(["# Moved on"], "Moved on.md")]);
+    flush(() => resetImportStatus());
+    await pending;
+    flush();
+    expect(importStatus()).toBeNull();
+    expect(documents().some((doc) => doc.title === "Moved on")).toBe(true);
   });
 
   it("imports Markdown files as new documents titled after their file names", async () => {
