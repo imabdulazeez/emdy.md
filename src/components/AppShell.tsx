@@ -155,6 +155,7 @@ export default function AppShell() {
           setShortcutsOpen(false);
           return;
         }
+        if (event.target instanceof Element && event.target.closest("[data-owns-escape]")) return;
         if (view() === "settings") {
           event.preventDefault();
           closeSettings();

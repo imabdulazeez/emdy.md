@@ -36,6 +36,7 @@ export default function UndoDeleteToast() {
         {(notice) => (
           <div
             class="pointer-events-auto flex max-w-full min-w-0 items-center gap-1 rounded-[10px] border border-border bg-glass py-1 pr-1 pl-3 text-[12.5px] text-text shadow-pop backdrop-blur-sm"
+            data-owns-escape
             onMouseEnter={() => holdDeletedNotice("pointer")}
             onMouseLeave={() => releaseDeletedNotice("pointer")}
             onFocusIn={() => holdDeletedNotice("focus")}

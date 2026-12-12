@@ -26,6 +26,7 @@ function Confirmation(props: ConfirmationProps) {
     <div
       role="group"
       aria-label={props.label}
+      data-owns-escape
       class="flex min-h-9 flex-1 items-center gap-1 rounded-[10px] bg-danger-soft py-1 pr-1 pl-3 text-[12px] text-text"
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
