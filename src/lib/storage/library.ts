@@ -347,35 +347,35 @@ export function createLibrary(directory: Directory, options: LibraryOptions = {}
     return result;
   };
 
-  const commit = (fresh = false) =>
-    enqueue(async () => {
-      const batch = Array.from(dirty.values());
-      const deletions = Array.from(removed.values());
-      dirty.clear();
-      removed.clear();
-      for (const doc of batch) inflight.set(doc.id, doc);
-      for (const removal of deletions) removing.add(removal.id);
-      try {
-        let loaded = fresh ? await readDisk() : await current();
-        if (batch.length > 0 || deletions.length > 0) {
-          const trash = deletions.length > 0 ? { items: await readTrash() } : undefined;
-          loaded = await apply(loaded, plan(loaded, batch, deletions, [], trash));
-        }
-        const result = publish(loaded, new Set(batch.map((doc) => doc.id)));
-        options.onRefresh?.(result);
-        options.onSaved?.();
-        return result;
-      } catch (error) {
-        for (const doc of batch)
-          if (!dirty.has(doc.id) && !removed.has(doc.id)) dirty.set(doc.id, doc);
-        for (const removal of deletions)
-          if (!dirty.has(removal.id)) removed.set(removal.id, removal);
-        throw error;
-      } finally {
-        for (const doc of batch) inflight.delete(doc.id);
-        for (const removal of deletions) removing.delete(removal.id);
+  const persist = async (fresh = false): Promise<LibraryRefresh> => {
+    const batch = Array.from(dirty.values());
+    const deletions = Array.from(removed.values());
+    dirty.clear();
+    removed.clear();
+    for (const doc of batch) inflight.set(doc.id, doc);
+    for (const removal of deletions) removing.add(removal.id);
+    try {
+      let loaded = fresh ? await readDisk() : await current();
+      if (batch.length > 0 || deletions.length > 0) {
+        const trash = deletions.length > 0 ? { items: await readTrash() } : undefined;
+        loaded = await apply(loaded, plan(loaded, batch, deletions, [], trash));
       }
-    });
+      const result = publish(loaded, new Set(batch.map((doc) => doc.id)));
+      options.onRefresh?.(result);
+      options.onSaved?.();
+      return result;
+    } catch (error) {
+      for (const doc of batch)
+        if (!dirty.has(doc.id) && !removed.has(doc.id)) dirty.set(doc.id, doc);
+      for (const removal of deletions) if (!dirty.has(removal.id)) removed.set(removal.id, removal);
+      throw error;
+    } finally {
+      for (const doc of batch) inflight.delete(doc.id);
+      for (const removal of deletions) removing.delete(removal.id);
+    }
+  };
+
+  const commit = (fresh = false) => enqueue(() => persist(fresh));
 
   const scheduled = debounce(
     () => void commit().catch(() => undefined),
@@ -460,6 +460,7 @@ export function createLibrary(directory: Directory, options: LibraryOptions = {}
     },
     restore: (id) =>
       enqueue(async () => {
+        if (removed.has(id)) await persist();
         let loaded = await readDisk();
         const items = await readTrash();
         const item = items.find((candidate) => candidate.id === id);

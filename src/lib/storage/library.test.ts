@@ -885,6 +885,53 @@ describe("library trash", () => {
     expect(readJournals()).toEqual([]);
   });
 
+  it("finishes a deletion that failed before it was recorded and then restores it", async () => {
+    const dir = await seeded();
+    const library = createLibrary(dir);
+    await library.load();
+    const metadata = dir.childDirectory(CATALOG_DIRECTORY)!;
+    const writeMetadata = metadata.write;
+    metadata.write = async (name, text) => {
+      if (name === TRANSACTION_FILE) throw new Error("write failed");
+      await writeMetadata(name, text);
+    };
+    library.remove("welcom");
+    await expect(library.flush()).rejects.toThrow("write failed");
+    expect(library.trash()).toEqual([]);
+    metadata.write = writeMetadata;
+    expect(await library.restore("welcom")).toMatchObject({ id: "welcom", file: "Welcome.md" });
+    expect(library.pending()).toBe(false);
+    await library.flush();
+    expect(dir.files()["Welcome.md"]).toBe("# Welcome");
+    expect(library.trash()).toEqual([]);
+    expect(manifestOf(dir)).toEqual([]);
+  });
+
+  it("restores the original id after a deletion that failed at the catalog write", async () => {
+    const dir = await seeded();
+    const library = createLibrary(dir);
+    await library.load();
+    library.save({ id: "welcom", title: "Welcome", text: "# Welcome edited" });
+    const metadata = dir.childDirectory(CATALOG_DIRECTORY)!;
+    const writeMetadata = metadata.write;
+    metadata.write = async (name, text) => {
+      if (name === CATALOG_FILE) throw new Error("write failed");
+      await writeMetadata(name, text);
+    };
+    library.remove("welcom");
+    await expect(library.flush()).rejects.toThrow("write failed");
+    metadata.write = writeMetadata;
+    expect(await library.restore("welcom")).toMatchObject({
+      id: "welcom",
+      text: "# Welcome edited",
+    });
+    await library.flush();
+    expect(library.pending()).toBe(false);
+    expect(library.trash()).toEqual([]);
+    expect(manifestOf(dir)).toEqual([]);
+    expect(dir.files()["Welcome.md"]).toBe("# Welcome edited");
+  });
+
   it("purges chosen items, empties the trash, and removes their files", async () => {
     const dir = await seeded();
     const library = createLibrary(dir);
