@@ -115,4 +115,29 @@ describe("UndoDeleteToast", () => {
     flush();
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
+
+  it("stays while Undo keeps focus after the pointer leaves, and leaves once focus does", async () => {
+    vi.useFakeTimers();
+    resetTrashState();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await ready();
+    mount();
+    flush(() => moveToTrash("readng"));
+    const undo = screen.getByRole("button", { name: "Undo" });
+    await user.hover(undo);
+    undo.focus();
+    await user.unhover(undo);
+    vi.advanceTimersByTime(UNDO_DELETE_MS * 2);
+    flush();
+    expect(screen.getByRole("button", { name: "Undo" })).toHaveFocus();
+    await user.hover(undo);
+    undo.blur();
+    vi.advanceTimersByTime(UNDO_DELETE_MS * 2);
+    flush();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
+    await user.unhover(undo);
+    vi.advanceTimersByTime(UNDO_DELETE_MS);
+    flush();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
 });

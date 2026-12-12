@@ -11,8 +11,11 @@ export interface DeletedNotice {
   title: string;
 }
 
+export type NoticeHold = "pointer" | "focus";
+
 const [notice, setNotice] = createSignal<DeletedNotice | null>(null);
 let timer: ReturnType<typeof setTimeout> | undefined;
+const holds = new Set<NoticeHold>();
 
 export const deletedNotice = notice;
 
@@ -23,19 +26,23 @@ function stopTimer(): void {
 
 function startTimer(): void {
   stopTimer();
+  if (holds.size > 0) return;
   timer = setTimeout(dismissDeletedNotice, UNDO_DELETE_MS);
 }
 
-export function holdDeletedNotice(): void {
+export function holdDeletedNotice(reason: NoticeHold = "pointer"): void {
+  holds.add(reason);
   stopTimer();
 }
 
-export function releaseDeletedNotice(): void {
+export function releaseDeletedNotice(reason: NoticeHold = "pointer"): void {
+  holds.delete(reason);
   if (untrack(notice)) startTimer();
 }
 
 export function dismissDeletedNotice(): void {
   stopTimer();
+  holds.clear();
   setNotice(null);
 }
 

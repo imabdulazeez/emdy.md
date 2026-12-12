@@ -100,6 +100,27 @@ describe("deleted notice", () => {
     expect(deletedNotice()).toBeNull();
   });
 
+  it("keeps the window stopped until both the pointer and focus have left", () => {
+    vi.useFakeTimers();
+    resetDocumentState(TEST_DOCUMENTS);
+    flush(() => moveToTrash("weekly"));
+    holdDeletedNotice("pointer");
+    holdDeletedNotice("focus");
+    releaseDeletedNotice("pointer");
+    vi.advanceTimersByTime(UNDO_DELETE_MS * 2);
+    flush();
+    expect(deletedNotice()).not.toBeNull();
+    holdDeletedNotice("pointer");
+    releaseDeletedNotice("focus");
+    vi.advanceTimersByTime(UNDO_DELETE_MS * 2);
+    flush();
+    expect(deletedNotice()).not.toBeNull();
+    releaseDeletedNotice("pointer");
+    vi.advanceTimersByTime(UNDO_DELETE_MS);
+    flush();
+    expect(deletedNotice()).toBeNull();
+  });
+
   it("can be dismissed, and reports nothing for a document that is not there", () => {
     resetDocumentState(TEST_DOCUMENTS);
     expect(flush(() => moveToTrash("absent"))).toBe(false);
