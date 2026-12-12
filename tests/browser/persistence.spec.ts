@@ -5,6 +5,7 @@ declare global {
   interface Window {
     __firstTheme?: string;
     __firstFont?: string;
+    __firstReading?: { width?: string; size?: string; appChildren: number };
   }
 }
 
@@ -184,6 +185,79 @@ test("the document font setting applies system fonts before first paint and surv
   expect(requests.filter((request) => request.resourceType === "font")).toEqual([]);
 });
 
+test("reading width and text size resize the text column before first paint and survive reload", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.addInitScript(() => {
+    new MutationObserver(() => {
+      const root = document.documentElement;
+      if (window.__firstReading || !root?.dataset.textSize) return;
+      window.__firstReading = {
+        width: root.dataset.readingWidth,
+        size: root.dataset.textSize,
+        appChildren: document.getElementById("app")?.childElementCount ?? 0,
+      };
+    }).observe(document, {
+      attributes: true,
+      subtree: true,
+      attributeFilter: ["data-reading-width", "data-text-size"],
+    });
+  });
+  await seedLibrary(page);
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-reading-width", "wide");
+  await expect(html).toHaveAttribute("data-text-size", "default");
+  await page.keyboard.press("ControlOrMeta+2");
+  const editor = page.getByRole("textbox", { name: "Markdown editor", exact: true });
+  const columnWidth = () => editor.evaluate((element) => element.getBoundingClientRect().width);
+  const fontSize = () =>
+    editor.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize));
+  const leading = () =>
+    editor.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return Number.parseFloat(style.lineHeight) / Number.parseFloat(style.fontSize);
+    });
+  await expect.poll(fontSize).toBe(17);
+  const wideColumn = await columnWidth();
+  expect(wideColumn).toBeGreaterThan(800);
+  expect(await leading()).toBeCloseTo(1.65, 2);
+
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page
+    .getByRole("radiogroup", { name: "Reading width", exact: true })
+    .getByRole("radio", { name: "Narrow", exact: true })
+    .click();
+  await page
+    .getByRole("radiogroup", { name: "Text size", exact: true })
+    .getByRole("radio", { name: "Extra large", exact: true })
+    .click();
+  await expect(html).toHaveAttribute("data-reading-width", "narrow");
+  await expect(html).toHaveAttribute("data-text-size", "extra-large");
+  await page.keyboard.press("Escape");
+  await expect.poll(columnWidth).toBeCloseTo(680, 0);
+  await expect.poll(fontSize).toBe(21);
+  expect(await leading()).toBeCloseTo(1.65, 2);
+
+  await page.keyboard.press("ControlOrMeta+1");
+  await expect.poll(fontSize).toBe(17);
+  await expect.poll(columnWidth).toBeCloseTo(680, 0);
+  await page.keyboard.press("ControlOrMeta+2");
+
+  await page.goto("/");
+  await expect(html).toHaveAttribute("data-reading-width", "narrow");
+  await expect(html).toHaveAttribute("data-text-size", "extra-large");
+  expect(
+    await page.evaluate(() => window.__firstReading),
+    "the first-paint script must apply the stored reading settings before the app renders",
+  ).toEqual({ width: "narrow", size: "extra-large", appChildren: 0 });
+  await expect.poll(columnWidth).toBeCloseTo(680, 0);
+  await expect.poll(fontSize).toBe(21);
+  await editor.press("ControlOrMeta+End");
+  await page.keyboard.type(" Still typing.");
+  await expect(editor).toContainText("Still typing.");
+});
+
 test("corrupt stored settings fall back to defaults without errors", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.emulateMedia({ colorScheme: "light" });
@@ -191,12 +265,16 @@ test("corrupt stored settings fall back to defaults without errors", async ({ pa
     localStorage.setItem("emdy:pref:theme", '"purple"');
     localStorage.setItem("emdy:pref:layout", "{not json");
     localStorage.setItem("emdy:pref:font", '"papyrus"');
+    localStorage.setItem("emdy:pref:reading-width", '"vast"');
+    localStorage.setItem("emdy:pref:text-size", "{not json");
     localStorage.setItem("emdy:workspace:last-document", '"nope"');
     localStorage.setItem("emdy:workspace:positions", '{"welcom":{"anchor":"x"}}');
   });
   await seedLibrary(page);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(page.locator("html")).toHaveAttribute("data-font", "sans");
+  await expect(page.locator("html")).toHaveAttribute("data-reading-width", "wide");
+  await expect(page.locator("html")).toHaveAttribute("data-text-size", "default");
   await expect(page.getByRole("main", { name: "Document", exact: true })).toHaveAttribute(
     "data-layout",
     "editor",

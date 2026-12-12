@@ -9,7 +9,7 @@
   background: transparent;
   color: var(--color-text);
   font-family: var(--font-mono);
-  font-size: 14px;
+  font-size: var(--text-raw, 14px);
   line-height: 1.8;
 }
 
@@ -677,7 +677,8 @@
     padding: 1.25rem 1.25rem 30vh;
   }
 
-  .editor-host[data-editor-mode="preview"] .cm-editor {
+  :root:not([data-text-size]) .editor-host[data-editor-mode="preview"] .cm-editor,
+  :root[data-text-size="default"] .editor-host[data-editor-mode="preview"] .cm-editor {
     font-size: 16px;
   }
 

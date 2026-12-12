@@ -28,9 +28,16 @@ import { closeSettings, startHistorySync, toggleSettings, view } from "~/state/n
 import { updateStatsFromText } from "~/state/stats";
 import { cn } from "~/lib/utils";
 import { closeSplit, isSplit, switchPane } from "~/state/split";
+import { peekSidebarCollapsed, setSidebarCollapsed, sidebarCollapsed } from "~/state/workspace";
 import { applyTheme, watchSystemTheme } from "~/state/theme";
 import { displayedAppearance, displayedColors } from "~/state/theme-draft";
-import { applyFontAttribute, documentFont } from "~/state/typography";
+import {
+  applyFontAttribute,
+  applyReadingAttributes,
+  documentFont,
+  readingWidth,
+  textSize,
+} from "~/state/typography";
 import {
   focusMode,
   requestEditorFocus,
@@ -56,7 +63,7 @@ import SettingsPage from "./SettingsPage";
 import ShortcutsPanel from "./ShortcutsPanel";
 import TitleBar from "./TitleBar";
 import StorageError from "./StorageError";
-import { SidebarInset, SidebarProvider } from "./ui/sidebar";
+import { SIDEBAR_ID, SidebarInset, SidebarProvider } from "./ui/sidebar";
 
 function Workspace() {
   return (
@@ -85,6 +92,18 @@ function Workspace() {
       </main>
     </>
   );
+}
+
+function collapseSidebar(collapsed: boolean): void {
+  const panel = document.getElementById(SIDEBAR_ID);
+  const focusInside = collapsed && panel !== null && panel.contains(document.activeElement);
+  setSidebarCollapsed(collapsed);
+  if (!focusInside) return;
+  if (view() === "document" && hasDocuments()) {
+    requestPaneFocus();
+    return;
+  }
+  document.querySelector<HTMLElement>('[data-sidebar="trigger"]')?.focus();
 }
 
 function Session() {
@@ -119,6 +138,7 @@ export default function AppShell() {
       setLayout: setLayoutMode,
       toggleSidebar: () => {
         if (matchesMediaQuery(MOBILE_MEDIA_QUERY)) toggleSidebar();
+        else collapseSidebar(!peekSidebarCollapsed());
       },
       toggleFocusMode,
       toggleShortcuts,
@@ -127,6 +147,7 @@ export default function AppShell() {
         setShortcutsOpen(false);
         setFocusMode(false);
         if (matchesMediaQuery(MOBILE_MEDIA_QUERY)) setSidebarOpen(true);
+        else setSidebarCollapsed(false);
         requestSearch();
       },
       createDocument: () => {
@@ -199,6 +220,11 @@ export default function AppShell() {
   createEffect(documentFont, (font) => applyFontAttribute(font));
 
   createEffect(
+    () => ({ width: readingWidth(), size: textSize() }),
+    ({ width, size }) => applyReadingAttributes(width, size),
+  );
+
+  createEffect(
     () => {
       if (libraryStatus().kind !== "ready") return pageTitle(null);
       if (view() === "settings") return pageTitle("Settings");
@@ -218,6 +244,8 @@ export default function AppShell() {
     <SidebarProvider
       open={sidebarOpen()}
       onOpenChange={setSidebarOpen}
+      collapsed={sidebarCollapsed()}
+      onCollapsedChange={collapseSidebar}
       class="bg-canvas text-text"
       data-focus-mode={focusMode() ? "true" : undefined}
     >
@@ -225,7 +253,10 @@ export default function AppShell() {
         <AppSidebar />
       </Show>
       <SidebarInset
-        class="p-2 pl-0 max-md:p-0 [[data-focus-mode]_&]:p-0"
+        class={cn(
+          "p-2 transition-[padding-left] duration-180 ease-out-quick max-md:p-0 in-data-focus-mode:p-0 in-data-focus-mode:transition-none",
+          !sidebarCollapsed() && "pl-0",
+        )}
         data-testid="document-inset"
       >
         <div

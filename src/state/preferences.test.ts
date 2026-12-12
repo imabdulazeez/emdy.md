@@ -11,7 +11,7 @@ import {
 } from "./preferences";
 import { palette, theme } from "./theme";
 import { layout } from "./layout";
-import { DOCUMENT_FONTS } from "./typography";
+import { DOCUMENT_FONTS, READING_WIDTHS, TEXT_SIZES } from "./typography";
 
 const isFlag = (value: unknown): value is boolean => typeof value === "boolean";
 
@@ -100,5 +100,21 @@ describe("first-paint theme script", () => {
     for (const font of DOCUMENT_FONTS.filter((font) => font !== "sans"))
       expect(html).toContain(`font === "${font}"`);
     expect(html).toContain(': "sans"');
+  });
+
+  it("reads the same key and widths the reading width preference uses", () => {
+    expect(html).toContain(`read("${preferenceKey("reading-width")}")`);
+    for (const width of READING_WIDTHS.filter((width) => width !== "wide"))
+      expect(html).toContain(`width === "${width}"`);
+    expect(html).toContain(': "wide"');
+    expect(html).toContain("root.dataset.readingWidth");
+  });
+
+  it("reads the same key and sizes the text size preference uses", () => {
+    expect(html).toContain(`read("${preferenceKey("text-size")}")`);
+    for (const size of TEXT_SIZES.filter((size) => size !== "default"))
+      expect(html).toContain(`size === "${size}"`);
+    expect(html).toContain(': "default"');
+    expect(html).toContain("root.dataset.textSize");
   });
 });

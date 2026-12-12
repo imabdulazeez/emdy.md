@@ -93,6 +93,12 @@
         var font = read("emdy:pref:font");
         root.dataset.font =
           font === "serif" || font === "mono" || font === "handwriting" ? font : "sans";
+        var width = read("emdy:pref:reading-width");
+        root.dataset.readingWidth =
+          width === "narrow" || width === "medium" || width === "full" ? width : "wide";
+        var size = read("emdy:pref:text-size");
+        root.dataset.textSize =
+          size === "small" || size === "large" || size === "extra-large" ? size : "default";
         var builtIn = "__EMDY_THEMES__";
         var id = read("emdy:pref:palette");
         var custom = read("emdy:pref:custom-themes");

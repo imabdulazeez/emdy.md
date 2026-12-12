@@ -10,6 +10,8 @@ import { layoutMode, resetLayoutState } from "~/state/layout";
 import { resetLibraryState, startLibrary, useLibraryDirectory } from "~/state/library";
 import { openSettings, resetNavigationState, view } from "~/state/navigation";
 import { resetThemeState, themePreference } from "~/state/theme";
+import { readingWidth, textSize } from "~/state/typography";
+import { resetPreferences } from "~/state/preferences";
 import { resetUiState, setSidebarOpen, sidebarOpen } from "~/state/ui";
 import SettingsPage, { REPOSITORY_URL } from "./SettingsPage";
 import { SidebarProvider } from "./ui/sidebar";
@@ -60,6 +62,21 @@ describe("SettingsPage", () => {
     expect(themePreference()).toBe("dark");
   });
 
+  it("offers the reading width and text size choices", async () => {
+    const user = userEvent.setup();
+    mount();
+    const prefs = screen.getByRole("region", { name: "Preferences" });
+    const widths = within(prefs).getByRole("radiogroup", { name: "Reading width" });
+    expect(within(widths).getByRole("radio", { name: "Wide" })).toBeChecked();
+    await user.click(within(widths).getByRole("radio", { name: "Narrow" }));
+    expect(readingWidth()).toBe("narrow");
+    const sizes = within(prefs).getByRole("radiogroup", { name: "Text size" });
+    expect(within(sizes).getByRole("radio", { name: "Default" })).toBeChecked();
+    await user.click(within(sizes).getByRole("radio", { name: "Extra large" }));
+    expect(textSize()).toBe("extra-large");
+    flush(() => resetPreferences());
+  });
+
   it("shows the library and storage sections and returns to the document", async () => {
     const user = userEvent.setup();
     mount();
@@ -71,7 +88,10 @@ describe("SettingsPage", () => {
     expect(within(library).getByLabelText("Import documents file")).toBeInTheDocument();
     const storage = screen.getByRole("region", { name: "Storage" });
     expect(within(storage).getByTestId("storage-location")).toHaveTextContent("This browser");
-    expect(screen.queryByRole("button", { name: /sidebar/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Hide sidebar" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
     const back = screen.getByRole("button", { name: "Back to document" });
     await screen.findByRole("button", { name: "Back to document" });
     expect(back).toHaveFocus();

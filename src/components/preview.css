@@ -275,8 +275,12 @@
 
 @media (max-width: 640px) {
   .preview-content {
-    --text-prose: 16px;
     padding: 1.25rem 1.25rem 30vh;
+  }
+
+  :root:not([data-text-size]) .preview-content,
+  :root[data-text-size="default"] .preview-content {
+    --text-prose: 16px;
   }
 
   .preview-content h1 {

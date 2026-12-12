@@ -43,6 +43,8 @@ import {
   pinnedDocumentIds,
   resetWorkspaceState,
   setOtherFoldersCollapsed,
+  setSidebarCollapsed,
+  sidebarCollapsed,
   splitLayout,
 } from "~/state/workspace";
 import { automaticDocumentIcon } from "~/lib/document-icon";
@@ -462,6 +464,28 @@ describe("AppSidebar", () => {
       flush(() => setSidebarOpen(true));
       await screen.findByRole("dialog", { name: "Sidebar" });
       await Promise.resolve();
+      await Promise.resolve();
+      expect(searchBox()).toHaveFocus();
+      expect(searchRequested()).toBe(false);
+    });
+
+    it("holds a search request until the collapsed desktop sidebar expands", async () => {
+      flush(() => setSidebarCollapsed(true));
+      render(() => (
+        <SidebarProvider
+          open={sidebarOpen()}
+          onOpenChange={setSidebarOpen}
+          collapsed={sidebarCollapsed()}
+          onCollapsedChange={setSidebarCollapsed}
+        >
+          <AppSidebar />
+        </SidebarProvider>
+      ));
+      flush(requestSearch);
+      await Promise.resolve();
+      expect(searchBox()).not.toHaveFocus();
+      expect(searchRequested()).toBe(true);
+      flush(() => setSidebarCollapsed(false));
       await Promise.resolve();
       expect(searchBox()).toHaveFocus();
       expect(searchRequested()).toBe(false);

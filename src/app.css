@@ -84,6 +84,37 @@
   --ease-out-quick: cubic-bezier(0.2, 0, 0, 1);
 }
 
+:root {
+  --text-raw: 14px;
+}
+
+:root[data-reading-width="narrow"] {
+  --reading-width: 680px;
+}
+
+:root[data-reading-width="medium"] {
+  --reading-width: 880px;
+}
+
+:root[data-reading-width="full"] {
+  --reading-width: 100%;
+}
+
+:root[data-text-size="small"] {
+  --text-prose: 15px;
+  --text-raw: 13px;
+}
+
+:root[data-text-size="large"] {
+  --text-prose: 19px;
+  --text-raw: 15.5px;
+}
+
+:root[data-text-size="extra-large"] {
+  --text-prose: 21px;
+  --text-raw: 17px;
+}
+
 :root[data-font="serif"] {
   --font-prose:
     Charter, "Iowan Old Style", Cambria, Georgia, "Noto Serif", "Liberation Serif",
@@ -177,13 +208,13 @@
      keeps long lines readable. The outline gutter reads --doc-top to line up with
      the first line of text. */
   [data-layout] {
-    --doc-max: min(1200px, 100%);
+    --doc-max: min(var(--reading-width, 1200px), 100%);
     --doc-top: 3rem;
   }
 
   [data-layout="preview"],
   [data-layout="reader"] {
-    --doc-max: min(1120px, 100%);
+    --doc-max: min(var(--reading-width, 1120px), 100%);
   }
 
   ::selection {
@@ -420,5 +451,14 @@
     height: 3.25rem;
     padding-top: 0.5rem;
     padding-left: var(--traffic-light-inset, 6rem);
+  }
+}
+
+@media (width >= 48rem) {
+  [data-desktop="darwin"]
+    [data-sidebar-collapsed]:not([data-focus-mode])
+    [data-sidebar="inset"]
+    header[data-window-drag] {
+    padding-left: calc(var(--traffic-light-inset, 6rem) - 0.5rem);
   }
 }

@@ -45,23 +45,18 @@ const recordedFrames = async (page: Page) => {
   return page.evaluate(() => window.__sidebarFrames ?? []);
 };
 
-test("the desktop sidebar cannot collapse and paints at full width from the first frame", async ({
-  page,
-}) => {
+test("the desktop sidebar paints at full width from the first frame", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await seedLibrary(page);
   const sidebar = page.getByRole("complementary", { name: "Sidebar", exact: true });
   const sheet = page.getByTestId("document-sheet");
-  const widthOf = async () => (await sidebar.boundingBox())!.width;
-  const expanded = await widthOf();
+  const expanded = (await sidebar.boundingBox())!.width;
   expect(expanded).toBeGreaterThan(200);
   const sheetLeft = (await sheet.boundingBox())!.x;
-  await expect(page.getByRole("button", { name: /^(Hide|Show) sidebar$/ })).toHaveCount(0);
-
-  await page.getByRole("textbox", { name: "Markdown editor", exact: true }).focus();
-  await page.keyboard.press("ControlOrMeta+Backslash");
-  await expect(sidebar).toBeVisible();
-  expect(await widthOf()).toBeCloseTo(expanded, 0);
+  await expect(page.getByRole("button", { name: "Hide sidebar", exact: true })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
 
   await recordFrames(page);
   await page.reload();
@@ -75,7 +70,69 @@ test("the desktop sidebar cannot collapse and paints at full width from the firs
     expect(frame.width!, `frame ${index} sidebar width`).toBeCloseTo(expanded, 0);
     expect(frame.sheetLeft!, `frame ${index} sheet edge`).toBeCloseTo(sheetLeft, 0);
   }
-  await expect(page.getByRole("button", { name: /^(Hide|Show) sidebar$/ })).toHaveCount(0);
+});
+
+test("Mod-\\ collapses the wide sidebar to the window edge and it stays collapsed after reload", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await seedLibrary(page);
+  const sidebar = page.getByRole("complementary", { name: "Sidebar", exact: true });
+  const sheet = page.getByTestId("document-sheet");
+  const editor = page.getByRole("textbox", { name: "Markdown editor", exact: true });
+  const sheetLeft = async () => (await sheet.boundingBox())!.x;
+  const expandedLeft = await sheetLeft();
+  expect(expandedLeft).toBeGreaterThan(200);
+
+  await editor.focus();
+  await page.keyboard.press("ControlOrMeta+Backslash");
+  await expect(sidebar).toBeHidden();
+  await expect.poll(sheetLeft).toBeLessThan(16);
+  await expect(editor).toBeFocused();
+  const show = page.getByRole("button", { name: "Show sidebar", exact: true });
+  await expect(show).toHaveAttribute("aria-expanded", "false");
+  await expect(show).toHaveAttribute("aria-controls", "app-sidebar");
+  expect((await show.boundingBox())!.x).toBeLessThan(40);
+
+  await page.keyboard.press("ControlOrMeta+Backslash");
+  await expect(sidebar).toBeVisible();
+  await expect.poll(sheetLeft).toBeCloseTo(expandedLeft, 0);
+  await expect(editor).toBeFocused();
+
+  await sidebar.getByRole("searchbox", { name: "Search documents", exact: true }).focus();
+  await page.keyboard.press("ControlOrMeta+Backslash");
+  await expect(sidebar).toBeHidden();
+  await expect(editor).toBeFocused();
+
+  await recordFrames(page);
+  await page.reload();
+  await expect(editor).toBeVisible();
+  await expect(sidebar).toBeHidden();
+  await expect(show).toBeVisible();
+  const frames = await recordedFrames(page);
+  for (const [index, frame] of frames.entries()) {
+    if (frame.rail) expect(frame.width!, `frame ${index} sidebar width`).toBe(0);
+    if (frame.sheetLeft !== null) {
+      expect(frame.sheetLeft, `frame ${index} sheet edge`).toBeLessThan(16);
+    }
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const drawer = page.getByRole("dialog", { name: "Sidebar", exact: true });
+  await editor.focus();
+  await page.keyboard.press("ControlOrMeta+Backslash");
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await expect(sidebar).toBeHidden();
+
+  await show.click();
+  await expect(sidebar).toBeVisible();
+  await expect.poll(sheetLeft).toBeCloseTo(expandedLeft, 0);
+  await page.reload();
+  await expect(editor).toBeVisible();
+  await expect(sidebar).toBeVisible();
 });
 
 test("the narrow-screen drawer opens with Mod-\\ and shuts when the window widens", async ({
