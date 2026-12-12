@@ -266,20 +266,30 @@ export function trashDocument(id: string): DocumentRecord | null {
   return removed;
 }
 
-export async function restoreDocument(id: string): Promise<string | null> {
+export type RestoreOutcome =
+  | { kind: "restored"; id: string }
+  | { kind: "missing" }
+  | { kind: "failed" };
+
+export async function restoreFromTrash(id: string): Promise<RestoreOutcome> {
   const current = library;
-  if (!current || untrack(status).kind !== "ready") return null;
+  if (!current || untrack(status).kind !== "ready") return { kind: "failed" };
   const item = current.trash().find((candidate) => candidate.id === id);
   try {
     const restored = await current.restore(id);
-    if (!restored || library !== current) return null;
+    if (!restored || library !== current) return { kind: "missing" };
     if (item?.pinned) pinDocument(restored.id);
     flush();
-    return restored.id;
+    return { kind: "restored", id: restored.id };
   } catch (error) {
     setSaveError(describe(error));
-    return null;
+    return { kind: "failed" };
   }
+}
+
+export async function restoreDocument(id: string): Promise<string | null> {
+  const outcome = await restoreFromTrash(id);
+  return outcome.kind === "restored" ? outcome.id : null;
 }
 
 export async function purgeTrash(ids?: readonly string[]): Promise<string[]> {

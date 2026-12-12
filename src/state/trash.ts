@@ -1,6 +1,6 @@
 import { createSignal, untrack } from "solid-js";
 import { openDocument } from "./document";
-import { restoreDocument, trashDocument } from "./library";
+import { restoreFromTrash, trashDocument } from "./library";
 import { closeSettings } from "./navigation";
 import { requestPaneFocus } from "./ui";
 
@@ -16,6 +16,7 @@ export type NoticeHold = "pointer" | "focus";
 const [notice, setNotice] = createSignal<DeletedNotice | null>(null);
 let timer: ReturnType<typeof setTimeout> | undefined;
 const holds = new Set<NoticeHold>();
+let restoring: DeletedNotice | null = null;
 
 export const deletedNotice = notice;
 
@@ -56,15 +57,27 @@ export function moveToTrash(id: string): boolean {
 
 export async function undoDelete(): Promise<boolean> {
   const current = untrack(notice);
-  if (!current) return false;
-  dismissDeletedNotice();
-  const restored = await restoreDocument(current.id);
-  if (!restored || !openDocument(restored)) return false;
+  if (!current || restoring === current) return false;
+  restoring = current;
+  stopTimer();
+  try {
+    const outcome = await restoreFromTrash(current.id);
+    const latest = untrack(notice) === current;
+    if (outcome.kind === "failed") {
+      if (latest) startTimer();
+      return false;
+    }
+    if (latest) dismissDeletedNotice();
+    if (outcome.kind !== "restored" || !openDocument(outcome.id)) return false;
+  } finally {
+    restoring = null;
+  }
   closeSettings();
   requestPaneFocus();
   return true;
 }
 
 export function resetTrashState(): void {
+  restoring = null;
   dismissDeletedNotice();
 }

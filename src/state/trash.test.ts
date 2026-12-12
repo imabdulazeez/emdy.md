@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createRoot, flush } from "solid-js";
-import { createMemoryDirectory } from "~/lib/storage/directory";
+import { CATALOG_DIRECTORY } from "~/lib/storage/catalog";
+import { createMemoryDirectory, type MemoryDirectory } from "~/lib/storage/directory";
 import { seedDirectory } from "~/lib/storage/fixtures";
+import { TRASH_DIRECTORY } from "~/lib/storage/trash";
 import { TEST_DOCUMENTS } from "~/test-documents";
 import { activeDocumentId, clearDocumentState, findDocument, resetDocumentState } from "./document";
 import {
@@ -45,7 +47,7 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-async function ready(): Promise<void> {
+async function ready(): Promise<MemoryDirectory> {
   const directory = createMemoryDirectory();
   await seedDirectory(directory, TEST_DOCUMENTS);
   restore = useLibraryDirectory(async () => directory);
@@ -64,6 +66,7 @@ async function ready(): Promise<void> {
     return stop;
   });
   flush();
+  return directory;
 }
 
 describe("deleted notice", () => {
@@ -171,6 +174,35 @@ describe("undo delete", () => {
     expect(view()).toBe("document");
     expect(editorFocusRequested()).toBe(true);
     expect(trashedDocuments()).toEqual([]);
+  });
+
+  it("keeps Undo available when the restore fails, and restores on the next try", async () => {
+    const directory = await ready();
+    flush(() => moveToTrash("weekly"));
+    await flushLibrary();
+    const bin = directory.childDirectory(CATALOG_DIRECTORY)!.childDirectory(TRASH_DIRECTORY)!;
+    const removeFile = bin.remove;
+    bin.remove = async () => {
+      throw new Error("cannot remove");
+    };
+    expect(await undoDelete()).toBe(false);
+    flush();
+    expect(deletedNotice()).toEqual({ id: "weekly", title: "Weekly sync — product" });
+    bin.remove = removeFile;
+    expect(await undoDelete()).toBe(true);
+    flush();
+    expect(deletedNotice()).toBeNull();
+    expect(activeDocumentId()).toBe("weekly");
+  });
+
+  it("restores once when Undo is pressed again while it is restoring", async () => {
+    await ready();
+    flush(() => moveToTrash("weekly"));
+    await flushLibrary();
+    const [first, second] = await Promise.all([undoDelete(), undoDelete()]);
+    expect([first, second]).toEqual([true, false]);
+    flush();
+    expect(findDocument("weekly")).toBeDefined();
   });
 
   it("does nothing without a notice", async () => {
