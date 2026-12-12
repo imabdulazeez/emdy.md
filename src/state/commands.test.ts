@@ -3,6 +3,7 @@ import { EditorView } from "@codemirror/view";
 import { flush } from "solid-js";
 import { BLOCK_COMMANDS } from "~/lib/editor/extensions";
 import { toggleBold } from "~/lib/editor/commands";
+import { MOBILE_MEDIA_QUERY } from "~/lib/media";
 import { BUILT_IN_THEMES } from "~/lib/themes/palettes";
 import {
   appearanceCommands,
@@ -106,6 +107,23 @@ describe("globalCommands", () => {
     expect(ids(availableCommands())).toEqual(
       expect.arrayContaining(["switch-pane", "close-split"]),
     );
+  });
+
+  it("offers toggle sidebar only while the mobile sidebar is in use", () => {
+    resetCommandState();
+    registerCommands(() => globalCommands(handlers()));
+    let mobile = false;
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({ matches: mobile && query === MOBILE_MEDIA_QUERY })),
+    );
+    try {
+      expect(ids(availableCommands())).not.toContain("toggle-sidebar");
+      mobile = true;
+      expect(ids(availableCommands())).toContain("toggle-sidebar");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

@@ -11,6 +11,7 @@ import {
   toggleStrikethrough,
 } from "~/lib/editor/commands";
 import { BLOCK_COMMANDS } from "~/lib/editor/extensions";
+import { matchesMediaQuery, MOBILE_MEDIA_QUERY } from "~/lib/media";
 import {
   GLOBAL_SHORTCUTS,
   keysFor,
@@ -68,6 +69,7 @@ function shortcutCommand(id: ShortcutId, run: () => unknown, enabled?: () => boo
 const GLOBAL_CONDITIONS: Partial<Record<ShortcutId, () => boolean>> = {
   "switch-pane": () => isSplit(),
   "close-split": () => isSplit(),
+  "toggle-sidebar": () => matchesMediaQuery(MOBILE_MEDIA_QUERY),
 };
 
 export function globalCommands(handlers: GlobalShortcutHandlers): Command[] {
