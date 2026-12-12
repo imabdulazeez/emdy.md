@@ -72,7 +72,8 @@ export default function TrashSettings() {
     } finally {
       setBusy(false);
       flush();
-      if (!section?.contains(document.activeElement))
+      const active = document.activeElement;
+      if (!active || active === document.body)
         section?.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
     }
   };

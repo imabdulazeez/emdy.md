@@ -51,7 +51,12 @@ async function mountWithTrash(ids: readonly string[]) {
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     });
-    return <TrashSettings />;
+    return (
+      <>
+        <button type="button">Elsewhere</button>
+        <TrashSettings />
+      </>
+    );
   });
   flush();
   for (const id of ids) flush(() => moveToTrash(id));
@@ -99,6 +104,23 @@ describe("TrashSettings", () => {
     await vi.waitFor(() => expect(findDocument("weekly")).toBeDefined());
     expect(directory.files()["Weekly sync — product.md"]).toBeDefined();
     expect(screen.getByText("The trash is empty.")).toBeInTheDocument();
+  });
+
+  it("keeps focus where the user moved it while a restore was pending", async () => {
+    const user = userEvent.setup();
+    await mountWithTrash(["weekly", "readng"]);
+    const exclusive = directory.exclusive.bind(directory);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    directory.exclusive = (task) => gate.then(() => exclusive(task));
+    await user.click(screen.getByRole("button", { name: "Restore Weekly sync — product" }));
+    const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+    elsewhere.focus();
+    release();
+    await vi.waitFor(() => expect(findDocument("weekly")).toBeDefined());
+    flush();
+    expect(within(list()).queryByText("Weekly sync — product")).toBeNull();
+    expect(elsewhere).toHaveFocus();
   });
 
   it("deletes one document permanently after a confirmation that Escape cancels", async () => {
