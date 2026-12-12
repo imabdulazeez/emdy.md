@@ -932,6 +932,28 @@ describe("library trash", () => {
     expect(dir.files()["Welcome.md"]).toBe("# Welcome edited");
   });
 
+  it("publishes a restore that a retry finished after its cleanup failed", async () => {
+    const dir = await seeded();
+    const refreshes: LibraryRefresh[] = [];
+    const library = createLibrary(dir, { onRefresh: (result) => refreshes.push(result) });
+    await library.load();
+    library.remove("welcom");
+    await library.flush();
+    const bin = dir.childDirectory(CATALOG_DIRECTORY)!.childDirectory(TRASH_DIRECTORY)!;
+    const removeFile = bin.remove;
+    bin.remove = async () => {
+      throw new Error("cannot remove");
+    };
+    await expect(library.restore("welcom")).rejects.toThrow("cannot remove");
+    bin.remove = removeFile;
+    refreshes.length = 0;
+    expect(await library.restore("welcom")).toMatchObject({ id: "welcom", file: "Welcome.md" });
+    expect(refreshes.at(-1)?.added.map((doc) => doc.id)).toEqual(["welcom"]);
+    expect(library.trash()).toEqual([]);
+    expect(trashFiles(dir)["welcom.md"]).toBeUndefined();
+    expect(await library.restore("welcom")).toBeNull();
+  });
+
   it("purges chosen items, empties the trash, and removes their files", async () => {
     const dir = await seeded();
     const library = createLibrary(dir);

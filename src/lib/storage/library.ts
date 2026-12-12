@@ -466,7 +466,9 @@ export function createLibrary(directory: Directory, options: LibraryOptions = {}
         const item = items.find((candidate) => candidate.id === id);
         if (!item) {
           setTrash(items);
-          return null;
+          const result = publish(loaded);
+          options.onRefresh?.(result);
+          return result.added.find((doc) => doc.id === id) ?? null;
         }
         const text = await readOptional(await openTrash(directory), item.trashFile);
         if (text === null) {
