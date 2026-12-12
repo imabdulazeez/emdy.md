@@ -49,6 +49,15 @@ describe("parseFrontmatter", () => {
     expect(parseFrontmatter(text)?.data).toEqual({ tags: ["a"], meta: null, note: "a#b" });
   });
 
+  it("ends a flow list at its closing bracket, not one in a trailing comment", () => {
+    expect(parseFrontmatter("---\ntags: [work, home] # see [1]\n---\n")?.data).toEqual({
+      tags: ["work", "home"],
+    });
+    expect(parseFrontmatter("---\ntags: ['a]', b] # [c]\n---\n")?.data).toEqual({
+      tags: ["a]", "b"],
+    });
+  });
+
   it("does not let list items attach to a key after an intervening key", () => {
     const text = "---\ntitle: x\n  - stray\n---\n";
     expect(parseFrontmatter(text)?.data).toEqual({ title: "x" });
@@ -59,6 +68,13 @@ describe("parseScalar", () => {
   it("unquotes and unescapes strings", () => {
     expect(parseScalar('"a \\"b\\""')).toBe('a "b"');
     expect(parseScalar("'it''s'")).toBe("it's");
+  });
+
+  it("unquotes strings followed by a comment", () => {
+    expect(parseScalar('"#work" # active')).toBe("#work");
+    expect(parseScalar("'project/alpha' # main")).toBe("project/alpha");
+    expect(parseScalar("'a # b' # c")).toBe("a # b");
+    expect(parseScalar("'a'b")).toBe("'a'b");
   });
 
   it("reads null, booleans, and numbers", () => {

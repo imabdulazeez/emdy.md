@@ -16,11 +16,26 @@ function stripComment(value: string): string {
   return index === -1 ? value : value.slice(0, index);
 }
 
+const TRAILING_COMMENT = /^(?:[ \t]+#.*)?$/;
+
 function unquote(value: string): string | null {
   const quote = value[0];
-  if ((quote !== '"' && quote !== "'") || value.length < 2 || !value.endsWith(quote)) return null;
-  const inner = value.slice(1, -1);
-  return quote === "'" ? inner.replace(/''/g, "'") : inner.replace(/\\(["\\])/g, "$1");
+  if (quote !== '"' && quote !== "'") return null;
+  let inner = "";
+  for (let index = 1; index < value.length; index++) {
+    const char = value[index];
+    const next = value[index + 1];
+    if (quote === "'" && char === "'" && next === "'") {
+      inner += "'";
+      index++;
+    } else if (quote === '"' && char === "\\" && (next === '"' || next === "\\")) {
+      inner += next;
+      index++;
+    } else if (char === quote) {
+      return TRAILING_COMMENT.test(value.slice(index + 1)) ? inner : null;
+    } else inner += char;
+  }
+  return null;
 }
 
 export function parseScalar(raw: string): FrontmatterScalar {
@@ -55,10 +70,25 @@ function splitFlow(inner: string): string[] {
   return items.map((item) => item.trim()).filter((item) => item !== "");
 }
 
+function flowEnd(value: string): number {
+  let quote: string | null = null;
+  let itemStart = true;
+  for (let index = 1; index < value.length; index++) {
+    const char = value[index];
+    if (quote) {
+      if (char === quote) quote = null;
+    } else if (itemStart && (char === '"' || char === "'")) quote = char;
+    else if (char === "]") return index;
+    if (char === ",") itemStart = true;
+    else if (char !== " " && char !== "\t") itemStart = false;
+  }
+  return -1;
+}
+
 function parseValue(raw: string): FrontmatterValue {
   const trimmed = raw.trim();
   if (trimmed.startsWith("[")) {
-    const close = trimmed.lastIndexOf("]");
+    const close = flowEnd(trimmed);
     if (close > 0) return splitFlow(trimmed.slice(1, close)).map(parseScalar);
   }
   return parseScalar(trimmed);

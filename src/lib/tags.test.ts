@@ -137,6 +137,12 @@ describe("extractTags", () => {
     ]);
   });
 
+  it("reads frontmatter tags followed by YAML comments", () => {
+    const text = "---\ntags:\n  - \"#work\" # active\n  - 'project/alpha' # main\n---\n";
+    expect(extractTags(text)).toEqual(["work", "project/alpha"]);
+    expect(extractTags("---\ntags: [work, home] # see [1]\n---\n")).toEqual(["work", "home"]);
+  });
+
   it("treats an unclosed frontmatter block as body text", () => {
     expect(extractTags("---\n#body")).toEqual(["body"]);
   });
