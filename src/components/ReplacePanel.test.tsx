@@ -121,7 +121,7 @@ describe("ReplacePanel", () => {
     expect(findDocument("gamma3")?.text).toBe("nothing to see");
     expect(screen.getByText("Replaced 4 matches in 2 documents.")).toBeInTheDocument();
     expect(undoNotice()?.message).toBe("Replaced 4 matches in 2 documents");
-    await settled("1 match in 1 document");
+    await settled("1 match in 1 document, 0 selected");
     expect(within(group("Alpha")).getByRole("checkbox")).not.toBeChecked();
     await user.click(screen.getByRole("button", { name: "Undo replace" }));
     expect(findDocument("alpha1")?.text).toBe(DOCS[0].text);

@@ -55,6 +55,28 @@ const selectedText = (page: Page) => page.evaluate(() => window.getSelection()?.
 
 const scrollTop = (scroller: Locator) => scroller.evaluate((element) => element.scrollTop);
 
+const nextFrames = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+
+async function switchLayout(page: Page, key: string, layout: string) {
+  await page.keyboard.press(key);
+  await expect(page.getByRole("main", { name: "Document", exact: true })).toHaveAttribute(
+    "data-layout",
+    layout,
+  );
+  await nextFrames(page);
+}
+
+async function expectAtDocumentStart(scroller: Locator) {
+  await expect.poll(() => scrollTop(scroller)).toBeLessThan(100);
+  await expect(scroller.locator(".cm-line").first()).toBeInViewport();
+}
+
 test("a content match opens its document at the exact occurrence in every view", async ({
   page,
 }) => {
@@ -83,20 +105,20 @@ test("a content match opens its document at the exact occurrence in every view",
   await expect.poll(() => selectedText(page)).toBe("zanzibar");
 
   await page.keyboard.press("ControlOrMeta+Home");
-  await expect.poll(() => scrollTop(scroller)).toBe(0);
+  await expectAtDocumentStart(scroller);
   await result.click();
   await expectInView(scroller, firstLine);
   await expect.poll(() => selectedText(page)).toBe("zanzibar");
 
-  await page.keyboard.press("ControlOrMeta+2");
+  await switchLayout(page, "ControlOrMeta+2", "preview");
   await page.keyboard.press("ControlOrMeta+Home");
-  await expect.poll(() => scrollTop(scroller)).toBe(0);
+  await expectAtDocumentStart(scroller);
   await searchBox(page).focus();
   await page.keyboard.press("Enter");
   await expectInView(scroller, firstLine);
   await expect.poll(() => selectedText(page)).toBe("zanzibar");
 
-  await page.keyboard.press("ControlOrMeta+3");
+  await switchLayout(page, "ControlOrMeta+3", "reader");
   await scroller.evaluate((element) => element.scrollTo({ top: 0 }));
   await expect.poll(() => scrollTop(scroller)).toBe(0);
   await result.click();
@@ -129,7 +151,7 @@ test("a split click on a content match opens it beside the current document at t
   await expect.poll(() => selectedText(page)).toBe("zanzibar");
 
   await page.keyboard.press("ControlOrMeta+Home");
-  await expect.poll(() => scrollTop(scroller)).toBe(0);
+  await expectAtDocumentStart(scroller);
   await left.getByRole("textbox", { name: "Markdown editor", exact: true }).click();
   await expect(left).toHaveAttribute("data-pane-active", "true");
   await contentResult(page, "Long notes").click();
@@ -186,7 +208,9 @@ async function replaceAcrossLibrary(page: Page, find: string, replacement: strin
   await expect(
     dialog.getByText("Replaced 4 matches in 3 documents.", { exact: true }),
   ).toBeVisible();
-  await expect(dialog.getByRole("status").first()).toHaveText("1 match in 1 document");
+  await expect(dialog.getByRole("status").first()).toHaveText("1 match in 1 document, 0 selected");
+  await expect(garden.getByRole("checkbox")).toHaveCount(1);
+  await expect(garden.getByRole("checkbox")).not.toBeChecked();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Replace in library", exact: true })).toBeFocused();

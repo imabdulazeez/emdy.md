@@ -192,11 +192,17 @@ export default function SourceEditor(props: EditorProps) {
     settleOnLine(editor, number);
   };
 
-  const settleOnRange = (editor: EditorView, range: MatchRange, frames = REVEAL_SETTLE_FRAMES) => {
+  let revealGeneration = 0;
+  const settleOnRange = (
+    editor: EditorView,
+    range: MatchRange,
+    frames = REVEAL_SETTLE_FRAMES,
+    generation = revealGeneration,
+  ) => {
     requestAnimationFrame(() => {
-      if (view !== editor) return;
+      if (view !== editor || generation !== revealGeneration) return;
       keepRangeInView(editor, range);
-      if (frames > 1) settleOnRange(editor, range, frames - 1);
+      if (frames > 1) settleOnRange(editor, range, frames - 1, generation);
     });
   };
 
@@ -205,6 +211,7 @@ export default function SourceEditor(props: EditorProps) {
     const request = takeReveal(session.documentId());
     if (!request) return;
     if (untrack(isActive)) resetViewportState();
+    revealGeneration += 1;
     const range = revealMatch(editor, {
       query: request.query,
       occurrence: request.occurrence,
@@ -216,6 +223,7 @@ export default function SourceEditor(props: EditorProps) {
   const syncPresentation = (editor: EditorView, keepPlace: boolean) => {
     const next = presentations[untrack(mode)];
     if (presentation.get(editor.state) === next) return;
+    revealGeneration += 1;
     const effects = [presentation.reconfigure(next)];
     if (!keepPlace) {
       editor.dispatch({ effects });
@@ -258,6 +266,7 @@ export default function SourceEditor(props: EditorProps) {
         tableCopyHandler.of(copyMenu.open),
         EditorView.updateListener.of((update) => {
           if (update.heightChanged && !update.docChanged) keepAnchoredLine(update.view);
+          if (update.docChanged || update.selectionSet) revealGeneration += 1;
         }),
         presentation.of(presentations[untrack(mode)]),
         gutter.of(rulerExtension(untrack(showRulers), untrack(isPreview))),
@@ -297,15 +306,19 @@ export default function SourceEditor(props: EditorProps) {
       anchorViewportLine(0);
       setViewportLine(topVisibleLine(editor));
     };
+    const onUserScroll = () => {
+      revealGeneration += 1;
+      releaseAnchor();
+    };
     const onPointerDown = (event: PointerEvent) => {
-      if (event.target === editor.scrollDOM) releaseAnchor();
+      if (event.target === editor.scrollDOM) onUserScroll();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (editor.state.readOnly && SCROLL_KEYS.has(event.key)) releaseAnchor();
+      if (editor.state.readOnly && SCROLL_KEYS.has(event.key)) onUserScroll();
     };
     editor.scrollDOM.addEventListener("scroll", onScroll, { passive: true });
-    editor.scrollDOM.addEventListener("wheel", releaseAnchor, { passive: true });
-    editor.scrollDOM.addEventListener("touchstart", releaseAnchor, { passive: true });
+    editor.scrollDOM.addEventListener("wheel", onUserScroll, { passive: true });
+    editor.scrollDOM.addEventListener("touchstart", onUserScroll, { passive: true });
     editor.scrollDOM.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
 
@@ -357,8 +370,8 @@ export default function SourceEditor(props: EditorProps) {
       if (frame) cancelAnimationFrame(frame);
       if (anchorFrame) cancelAnimationFrame(anchorFrame);
       editor.scrollDOM.removeEventListener("scroll", onScroll);
-      editor.scrollDOM.removeEventListener("wheel", releaseAnchor);
-      editor.scrollDOM.removeEventListener("touchstart", releaseAnchor);
+      editor.scrollDOM.removeEventListener("wheel", onUserScroll);
+      editor.scrollDOM.removeEventListener("touchstart", onUserScroll);
       editor.scrollDOM.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
       if (focused) {

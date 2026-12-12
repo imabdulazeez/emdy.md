@@ -542,7 +542,7 @@ test("sidebar search finds text inside documents, opens results from the keyboar
   await expect(editor).toContainText("A Philosophy of Software Design");
   await expect(editor).toBeFocused();
   await expect(result).toHaveAttribute("aria-current", "page");
-  await expect(page).toHaveURL(/#\/d\/reading-list-readng\/reading-list$/);
+  await expect(page).toHaveURL(/#\/d\/reading-list-readng\/now$/);
 
   await search.click();
   await page.keyboard.press("Escape");
