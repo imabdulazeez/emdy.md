@@ -15,7 +15,7 @@ import {
   tagTree,
   toggleTagFilter,
 } from "./tags";
-import { resetUiState, sidebarOpen } from "./ui";
+import { focusMode, resetUiState, setFocusMode, sidebarOpen } from "./ui";
 
 afterEach(() => {
   flush(resetTagState);
@@ -131,6 +131,14 @@ describe("tag filter", () => {
 
   it("shows a tag by filtering and opening the sidebar", () => {
     flush(() => showTag("Home"));
+    expect(tagFilter()).toBe("home");
+    expect(sidebarOpen()).toBe(true);
+  });
+
+  it("leaves focus mode when showing a tag", () => {
+    flush(() => setFocusMode(true));
+    flush(() => showTag("Home"));
+    expect(focusMode()).toBe(false);
     expect(tagFilter()).toBe("home");
     expect(sidebarOpen()).toBe(true);
   });

@@ -7,7 +7,7 @@ import {
   tagKey,
   type TagNode,
 } from "~/lib/tags";
-import { setSidebarOpen } from "./ui";
+import { setFocusMode, setSidebarOpen } from "./ui";
 
 export interface TaggedDocument {
   id: string;
@@ -96,6 +96,7 @@ export function clearTagFilter(): void {
 
 export function showTag(name: string): void {
   setTagFilter(name);
+  setFocusMode(false);
   setSidebarOpen(true);
 }
 
