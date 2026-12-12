@@ -254,7 +254,7 @@ export default function AppShell() {
       </Show>
       <SidebarInset
         class={cn(
-          "p-2 transition-[padding] duration-180 ease-out-quick max-md:p-0 in-data-focus-mode:p-0",
+          "p-2 transition-[padding-left] duration-180 ease-out-quick max-md:p-0 in-data-focus-mode:p-0 in-data-focus-mode:transition-none",
           !sidebarCollapsed() && "pl-0",
         )}
         data-testid="document-inset"
