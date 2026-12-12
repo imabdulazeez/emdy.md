@@ -1,6 +1,7 @@
 import { untrack } from "solid-js";
 import { runWhenIdle } from "~/lib/debounce";
 import { createHeadingIndex, type HeadingSource, type IndexedHeading } from "~/lib/heading-index";
+import { matchesMediaQuery, MOBILE_MEDIA_QUERY } from "~/lib/media";
 import { documents, openDocument, openInSplit } from "./document";
 import {
   closeSettings,
@@ -52,9 +53,13 @@ export function warmHeadingIndex(scheduler: WarmScheduler = defaultScheduler): (
   return () => cancel();
 }
 
+function canSplit(split: boolean): boolean {
+  return split && !matchesMediaQuery(MOBILE_MEDIA_QUERY);
+}
+
 export function openPaletteDocument(id: string, split = false): boolean {
   closeSettings();
-  if (split && openInSplit(id)) {
+  if (canSplit(split) && openInSplit(id)) {
     requestPaneFocus();
     return true;
   }
@@ -71,7 +76,7 @@ export function openPaletteHeading(
 ): boolean {
   if (!untrack(documents).some((doc) => doc.id === id)) return false;
   closeSettings(win);
-  if (split) openInSplit(id);
+  if (canSplit(split)) openInSplit(id);
   const hash = `#${currentDocumentPath(id, slug)}`;
   if (win.location.hash === hash) syncLocation(win);
   else win.location.hash = hash;

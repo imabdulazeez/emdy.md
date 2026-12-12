@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { flush } from "solid-js";
+import { MOBILE_MEDIA_QUERY } from "~/lib/media";
 import { activeDocumentId, resetDocumentState } from "./document";
 import { openSettings, resetNavigationState, view } from "./navigation";
 import {
@@ -12,6 +13,13 @@ import {
 } from "./palette-actions";
 import { editorFocusRequested, resetUiState } from "./ui";
 import { resetWorkspaceState, splitLayout } from "./workspace";
+
+function stubMobile() {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({ matches: query === MOBILE_MEDIA_QUERY })),
+  );
+}
 
 beforeEach(() => {
   resetDocumentState([
@@ -29,6 +37,7 @@ afterEach(() => {
   resetWorkspaceState();
   resetDocumentState();
   window.history.replaceState(null, "", "/");
+  vi.unstubAllGlobals();
 });
 
 describe("heading index", () => {
@@ -90,6 +99,14 @@ describe("openPaletteDocument", () => {
     expect(activeDocumentId()).toBe("bbbbbb");
     expect(splitLayout()).toEqual({ other: "aaaaaa", side: "right" });
   });
+
+  it("opens a document without a split on narrow screens", () => {
+    stubMobile();
+    expect(openPaletteDocument("bbbbbb", true)).toBe(true);
+    flush();
+    expect(activeDocumentId()).toBe("bbbbbb");
+    expect(splitLayout()).toBeNull();
+  });
 });
 
 describe("openPaletteHeading", () => {
@@ -123,5 +140,14 @@ describe("openPaletteHeading", () => {
     flush();
     expect(splitLayout()).toEqual({ other: "aaaaaa", side: "right" });
     expect(activeDocumentId()).toBe("bbbbbb");
+  });
+
+  it("navigates to the heading without a split on narrow screens", () => {
+    stubMobile();
+    const win = fakeWindow();
+    expect(openPaletteHeading("bbbbbb", "later", true, win)).toBe(true);
+    flush();
+    expect(win.location.hash).toBe("#/d/beta-bbbbbb/later");
+    expect(splitLayout()).toBeNull();
   });
 });
