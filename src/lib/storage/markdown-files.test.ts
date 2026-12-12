@@ -87,6 +87,26 @@ describe("markdownDocuments", () => {
     ]);
   });
 
+  it("keeps the heading title of a file named after it the way the library names files", () => {
+    const docs = markdownDocuments(
+      [
+        { name: "Q3 plans.md", text: "# Q3: plans\n\nbody" },
+        { name: "Notes 2.md", text: "# Notes\n\nsecond" },
+        { name: "folder/Notes.md", text: "# Notes" },
+        { name: "Q3 plans.md", text: "# Q4: plans" },
+        { name: "Notes 2.md", text: "# Notes 2" },
+      ],
+      1,
+    );
+    expect(docs.map((doc) => doc.title)).toEqual([
+      "Q3: plans",
+      "Notes",
+      "Notes",
+      "Q3 plans",
+      "Notes 2",
+    ]);
+  });
+
   it("mints a fresh, unique id for every document", () => {
     const docs = markdownDocuments(
       Array.from({ length: 20 }, (_, index) => ({ name: `${index}.md`, text: "" })),

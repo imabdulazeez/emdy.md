@@ -138,17 +138,27 @@ test("the library exports as a zip of its Markdown files, which imports back wit
   requests,
 }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
-  const seeds = TEST_DOCUMENTS.slice(0, 3);
+  const seeds = [
+    ...TEST_DOCUMENTS.slice(0, 3),
+    { id: "qplans", title: "Q3: plans", text: "# Q3: plans\n\nShip the zip export." },
+  ];
   await seedLibrary(page, seeds);
   const list = page.getByRole("list", { name: "Documents", exact: true });
   const settings = page.getByTestId("settings-page");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await settings.getByLabel("Import documents file").setInputFiles({
-    name: "Ünïcode café ☕.md",
-    mimeType: "text/markdown",
-    buffer: Buffer.from("Grüße aus dem Café ☕"),
-  });
-  await expect(settings.getByRole("status")).toHaveText("Imported 1 document.");
+  await settings.getByLabel("Import documents file").setInputFiles([
+    {
+      name: "Ünïcode café ☕.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from("Grüße aus dem Café ☕"),
+    },
+    {
+      name: "Reading list.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from("# Reading list\n\nA second list with the same title."),
+    },
+  ]);
+  await expect(settings.getByRole("status")).toHaveText("Imported 2 documents.");
 
   const [download] = await Promise.all([
     page.waitForEvent("download"),
@@ -157,11 +167,15 @@ test("the library exports as a zip of its Markdown files, which imports back wit
   expect(download.suggestedFilename()).toMatch(/^emdy-\d{4}-\d{2}-\d{2}\.zip$/);
   const path = await download.path();
   const entries = unzipSync(new Uint8Array(await readFile(path)));
+  const seedFiles = seeds.map((doc) => `${doc.title.replace(":", "")}.md`);
   expect(Object.keys(entries).sort()).toEqual(
-    [...seeds.map((doc) => `${doc.title}.md`), "Ünïcode café ☕.md"].sort(),
+    [...seedFiles, "Ünïcode café ☕.md", "Reading list 2.md"].sort(),
   );
-  for (const doc of seeds) expect(strFromU8(entries[`${doc.title}.md`])).toBe(doc.text);
+  seeds.forEach((doc, index) => expect(strFromU8(entries[seedFiles[index]])).toBe(doc.text));
   expect(strFromU8(entries["Ünïcode café ☕.md"])).toBe("Grüße aus dem Café ☕");
+  expect(strFromU8(entries["Reading list 2.md"])).toBe(
+    "# Reading list\n\nA second list with the same title.",
+  );
 
   entries["Fresh from the zip.md"] = strToU8("# Fresh from the zip");
   await settings.getByLabel("Import documents file").setInputFiles({
@@ -169,15 +183,15 @@ test("the library exports as a zip of its Markdown files, which imports back wit
     mimeType: "application/zip",
     buffer: Buffer.from(zipSync(entries)),
   });
-  await expect(settings.getByRole("status")).toHaveText("Imported 1 document, 4 already here.");
-  await expect(list.locator("[data-sidebar=menu-button]")).toHaveCount(5);
+  await expect(settings.getByRole("status")).toHaveText("Imported 1 document, 6 already here.");
+  await expect(list.locator("[data-sidebar=menu-button]")).toHaveCount(7);
   await expect(list.getByRole("button", { name: "Fresh from the zip", exact: true })).toBeVisible();
   await expect
     .poll(() => readLibraryFile(page, "Fresh from the zip.md"))
     .toBe("# Fresh from the zip");
 
   await page.reload();
-  await expect(list.locator("[data-sidebar=menu-button]")).toHaveCount(5);
+  await expect(list.locator("[data-sidebar=menu-button]")).toHaveCount(7);
   const navigations = requests.filter((request) => request.resourceType === "document");
   expect(new Set(navigations.map((request) => request.url))).toEqual(new Set([rootOf(page.url())]));
 });

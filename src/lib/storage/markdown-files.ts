@@ -1,12 +1,14 @@
 import { formatDate } from "~/lib/dates";
 import { MARKDOWN_MIME_TYPE } from "~/lib/export/filename";
 import { makeDocumentId } from "~/lib/route";
+import { deriveTitle } from "~/lib/title";
 import { ARCHIVE_EXTENSION, ARCHIVE_MIME_TYPE, type ArchiveDocument } from "./archive";
 import {
   filenameFor,
   markdownExtension,
   MARKDOWN_EXTENSIONS,
   normalizeFilename,
+  sanitizeStem,
   titleFromFilename,
 } from "./filenames";
 
@@ -70,6 +72,19 @@ export function isMarkdownEntry(path: string): boolean {
 const isStamp = (value: number | undefined): value is number =>
   value !== undefined && Number.isFinite(value) && value > 0;
 
+const COUNTER_SUFFIX = / \d+$/;
+
+export function markdownTitle(name: string, text: string): string {
+  const file = baseName(name).normalize("NFC");
+  const extension = markdownExtension(file);
+  const stem = extension === null ? file : file.slice(0, -extension.length);
+  const heading = deriveTitle(text);
+  const exported = sanitizeStem(heading);
+  return exported === stem || exported === stem.replace(COUNTER_SUFFIX, "")
+    ? heading
+    : titleFromFilename(file);
+}
+
 export function markdownDocuments(
   files: readonly MarkdownFile[],
   now: number,
@@ -80,10 +95,11 @@ export function markdownDocuments(
     const id = makeDocumentId(ids);
     ids.add(id);
     const stamp = isStamp(file.modified) ? file.modified : now;
+    const text = stripByteOrderMark(file.text);
     return {
       id,
-      title: titleFromFilename(baseName(file.name)),
-      text: stripByteOrderMark(file.text),
+      title: markdownTitle(file.name, text),
+      text,
       created: stamp,
       modified: stamp,
     };
