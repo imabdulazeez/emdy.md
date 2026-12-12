@@ -1,4 +1,4 @@
-import { createSignal, flush, For, onSettled, Show } from "solid-js";
+import { createSignal, flush, For, onCleanup, onSettled, Show } from "solid-js";
 import { formatDeleted } from "~/lib/recency";
 import { TRASH_RETENTION_MS, type TrashItem } from "~/lib/storage/trash";
 import { purgeTrash, restoreDocument, trashedDocuments } from "~/state/library";
@@ -8,6 +8,7 @@ import { Icon } from "./icons";
 export const RETENTION_DAYS = Math.round(TRASH_RETENTION_MS / (24 * 60 * 60 * 1000));
 
 const EMPTY_TRASH = "all";
+const TICK_MS = 30_000;
 
 interface ConfirmationProps {
   label: string;
@@ -57,7 +58,9 @@ function Confirmation(props: ConfirmationProps) {
 export default function TrashSettings() {
   const [confirming, setConfirming] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
-  const now = Date.now();
+  const [now, setNow] = createSignal(Date.now());
+  const timer = setInterval(() => setNow(Date.now()), TICK_MS);
+  onCleanup(() => clearInterval(timer));
   let section: HTMLDivElement | undefined;
 
   const run = async (task: () => Promise<unknown>) => {
@@ -95,7 +98,7 @@ export default function TrashSettings() {
             <div class="flex min-w-0 flex-1 flex-col">
               <span class="truncate text-text">{item().title}</span>
               <span class="truncate text-[12px] text-text-muted">
-                {formatDeleted(item().deletedAt, Math.max(now, item().deletedAt))}
+                {formatDeleted(item().deletedAt, Math.max(now(), item().deletedAt))}
               </span>
             </div>
             <button

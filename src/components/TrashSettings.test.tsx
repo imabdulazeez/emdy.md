@@ -79,6 +79,19 @@ describe("TrashSettings", () => {
     expect(within(list()).getAllByText("Deleted just now")).toHaveLength(2);
   });
 
+  it("advances the deletion times while Settings stays open", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    try {
+      await mountWithTrash(["weekly"]);
+      expect(within(list()).getByText("Deleted just now")).toBeInTheDocument();
+      vi.advanceTimersByTime(5 * 60_000);
+      flush();
+      expect(within(list()).getByText("Deleted 5m ago")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("restores a document into the library", async () => {
     const user = userEvent.setup();
     await mountWithTrash(["weekly"]);
