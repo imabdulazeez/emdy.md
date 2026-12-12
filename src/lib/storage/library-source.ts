@@ -43,6 +43,7 @@ export interface BrowserLibraryOptions {
   store: HandleStore;
   opfs: () => Promise<Directory>;
   open?: (handle: FileSystemDirectoryHandle) => Promise<Directory>;
+  onFolder?: (handle: FileSystemDirectoryHandle) => void;
 }
 
 export interface BrowserLibrary {
@@ -81,6 +82,7 @@ export async function openBrowserLibrary(options: BrowserLibraryOptions): Promis
   }
   if (!record?.active) return browser();
   const { handle } = record;
+  options.onFolder?.(handle);
   const open = options.open ?? ((target: FileSystemDirectoryHandle) => openFolderDirectory(target));
   let permission: PermissionState;
   try {

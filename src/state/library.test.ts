@@ -179,6 +179,63 @@ describe("folder library", () => {
     expect(currentLibrary()).toBeNull();
   });
 
+  it("keeps the folder on the failure when the folder fails to load for another reason", async () => {
+    const handle = folderHandle("Notes");
+    const folder = createMemoryDirectory({ "Folder.md": "# Folder" });
+    vi.spyOn(folder, "list").mockRejectedValue(new DOMException("Unreadable", "NotReadableError"));
+    restore = useLibraryDirectory(() =>
+      defaultDirectorySource(pickerHost, {
+        store: createMemoryHandleStore({ handle, active: true }),
+        open: async () => folder,
+      }),
+    );
+    await startLibrary();
+    flush();
+    expect(libraryStatus()).toEqual({
+      kind: "error",
+      message: expect.stringContaining("Unreadable"),
+      folder: "Notes",
+    });
+    expect(blockedLibraryFolder()).toBe(handle);
+    expect(libraryFolderName()).toBe("Notes");
+    expect(currentLibrary()).toBeNull();
+  });
+
+  it("keeps the folder on the failure when opening the folder is refused", async () => {
+    restore = useLibraryDirectory(() =>
+      defaultDirectorySource(pickerHost, {
+        store: createMemoryHandleStore({ handle: folderHandle("Notes"), active: true }),
+        open: async () => {
+          throw new DOMException("Refused", "NotAllowedError");
+        },
+      }),
+    );
+    await startLibrary();
+    flush();
+    expect(libraryStatus()).toEqual({
+      kind: "error",
+      message: expect.stringContaining("Refused"),
+      folder: "Notes",
+    });
+    expect(libraryFolderName()).toBe("Notes");
+  });
+
+  it("names no folder when browser storage fails to load", async () => {
+    restore = useLibraryDirectory(() =>
+      defaultDirectorySource(pickerHost, {
+        store: createMemoryHandleStore({ handle: folderHandle("Notes"), active: false }),
+        opfs: async () => {
+          throw new Error("storage unavailable");
+        },
+      }),
+    );
+    await startLibrary();
+    flush();
+    expect(libraryStatus()).toEqual({ kind: "error", message: "storage unavailable" });
+    expect(blockedLibraryFolder()).toBeNull();
+    expect(libraryFolderName()).toBeNull();
+  });
+
   it("forgets the blocked folder once a library opens", async () => {
     let permission: PermissionState = "prompt";
     const handle = {

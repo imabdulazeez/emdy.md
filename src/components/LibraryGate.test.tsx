@@ -199,6 +199,28 @@ describe("LibraryGate", () => {
       expect(documents().map((doc) => doc.title)).toEqual(["Browser"]);
     });
 
+    it("offers another folder or browser storage when the folder fails to load", async () => {
+      const user = userEvent.setup();
+      const handle = folder("Notes", { query: "granted", request: "granted" });
+      const store = createMemoryHandleStore({ handle, active: true });
+      await bootFolder(store, async () => {
+        const unreadable = createMemoryDirectory({ "Folder.md": "# Folder" });
+        vi.spyOn(unreadable, "list").mockRejectedValue(
+          new DOMException("Unreadable", "NotReadableError"),
+        );
+        return unreadable;
+      });
+      render(() => <LibraryGate bridge={null} picker />);
+      expect(screen.getByTestId("library-gate")).toHaveAttribute("data-status", "error");
+      expect(screen.getByText(/Unreadable/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Choose another folder…" })).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Use browser storage instead" }));
+      await vi.waitFor(() => expect(libraryStatus()).toEqual({ kind: "ready" }));
+      expect(documents().map((doc) => doc.title)).toEqual(["Browser"]);
+      expect(await store.read()).toMatchObject({ handle, active: false });
+      expect(libraryFolderName()).toBeNull();
+    });
+
     it("opens another picked folder from the gate", async () => {
       const user = userEvent.setup();
       const gone = folder("Notes", { query: "granted", request: "granted" });

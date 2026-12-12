@@ -89,6 +89,9 @@ export async function defaultDirectorySource(
     store: options.store ?? handleStore(),
     opfs: options.opfs ?? (() => createOriginPrivateDirectory()),
     open: options.open ?? ((handle) => openFolderDirectory(handle)),
+    onFolder: (handle) => {
+      sourceFolder = handle;
+    },
   });
   setFolder(opened.folder);
   return { directory: opened.directory, identity: opened.identity };
@@ -97,6 +100,7 @@ export async function defaultDirectorySource(
 let source: DirectorySource = () => defaultDirectorySource();
 let library: Library | null = null;
 let blockedFolder: FileSystemDirectoryHandle | null = null;
+let sourceFolder: FileSystemDirectoryHandle | null = null;
 let tracked = new Map<string, DocumentRecord>();
 const readyListeners = new Set<() => void>();
 
@@ -159,19 +163,21 @@ async function open({ directory, identity }: LibrarySource): Promise<void> {
 export async function startLibrary(): Promise<void> {
   setStatus({ kind: "loading" });
   blockedFolder = null;
+  sourceFolder = null;
   try {
     await open(librarySource(await source()));
   } catch (error) {
-    if (!(error instanceof FolderAccessError)) {
+    const handle = error instanceof FolderAccessError ? error.handle : sourceFolder;
+    if (!handle) {
       setStatus({ kind: "error", message: describe(error) });
       return;
     }
-    blockedFolder = error.handle;
-    setFolder(error.folder);
+    blockedFolder = handle;
+    setFolder(handle.name);
     setStatus(
-      error.problem === "prompt"
-        ? { kind: "reconnect", folder: error.folder }
-        : { kind: "error", message: error.message, folder: error.folder },
+      error instanceof FolderAccessError && error.problem === "prompt"
+        ? { kind: "reconnect", folder: handle.name }
+        : { kind: "error", message: describe(error), folder: handle.name },
     );
   }
 }
@@ -356,6 +362,7 @@ export function resetLibraryState(): void {
   setImportOutcome(null);
   setFolder(null);
   blockedFolder = null;
+  sourceFolder = null;
   tracked = new Map();
   setStatus({ kind: "loading" });
 }
