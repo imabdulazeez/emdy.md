@@ -42,6 +42,10 @@ export function importKind(name: string, type = ""): ImportKind | null {
   return null;
 }
 
+export function mayHoldArchive(type: string): boolean {
+  return type === "" || type === "application/octet-stream" || type.startsWith("text/");
+}
+
 export function stripByteOrderMark(text: string): string {
   return text.startsWith(BYTE_ORDER_MARK) ? text.slice(BYTE_ORDER_MARK.length) : text;
 }

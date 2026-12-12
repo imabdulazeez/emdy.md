@@ -8,6 +8,7 @@ import {
   isMarkdownEntry,
   libraryFilenames,
   markdownDocuments,
+  mayHoldArchive,
   stripByteOrderMark,
   zipFilename,
 } from "./markdown-files";
@@ -35,6 +36,14 @@ describe("importKind", () => {
   it("recognizes zip files of Markdown", () => {
     expect(importKind("emdy-2026-01-02.zip")).toBe("zip");
     expect(importKind("Notes.ZIP", "application/zip")).toBe("zip");
+  });
+
+  it("looks for an export inside unnamed, untyped, and text files only", () => {
+    expect(mayHoldArchive("")).toBe(true);
+    expect(mayHoldArchive("application/octet-stream")).toBe(true);
+    expect(mayHoldArchive("text/plain")).toBe(true);
+    expect(mayHoldArchive("image/png")).toBe(false);
+    expect(mayHoldArchive("video/mp4")).toBe(false);
   });
 
   it("lists every accepted type for the file picker", () => {

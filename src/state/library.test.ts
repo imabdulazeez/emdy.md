@@ -715,6 +715,27 @@ describe("export and import", () => {
     expect(browser.files()).not.toHaveProperty("photo.png");
   });
 
+  it("imports an emdy export saved without its .json extension", async () => {
+    await storage();
+    await startLibrary();
+    flush();
+    await importLibraryFiles([
+      new File(
+        [
+          serializeArchive(
+            [{ id: "fresh0", title: "Renamed export", text: "body", created: 1, modified: 2 }],
+            3,
+          ),
+        ],
+        "emdy-backup",
+      ),
+      new File(["not an export"], "notes", { type: "application/octet-stream" }),
+    ]);
+    flush();
+    expect(importStatus()).toEqual({ kind: "imported", imported: 1, skipped: 0, ignored: 1 });
+    expect(findDocument("fresh0")?.title).toBe("Renamed export");
+  });
+
   it("rejects a drop with nothing it can import, and a broken export among several files", async () => {
     const browser = await storage();
     await startLibrary();

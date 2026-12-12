@@ -17,6 +17,7 @@ import {
   decodeMarkdown,
   importKind,
   libraryFilenames,
+  mayHoldArchive,
   markdownDocuments,
   type MarkdownFile,
   ZIP_MIME_TYPE,
@@ -379,7 +380,9 @@ export async function readImportFiles(
         ),
       );
     } else {
-      ignored++;
+      const archive = mayHoldArchive(file.type) ? parseArchive(await file.text()) : null;
+      if (archive) documents.push(...archive.documents);
+      else ignored++;
     }
   }
   if (files.length > 0 && ignored === files.length) throw new Error(UNSUPPORTED_FILES_MESSAGE);
