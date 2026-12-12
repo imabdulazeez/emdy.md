@@ -845,6 +845,26 @@ describe("library trash", () => {
     expect(readJournals()).toEqual([]);
   });
 
+  it("drops a journaled edit for a trashed document that expires as it loads", async () => {
+    let clock = 1_000;
+    const dir = await seeded(() => clock);
+    const library = createLibrary(dir, { now: () => clock });
+    await library.load();
+    library.remove("welcom");
+    await library.flush();
+    writeJournal(
+      [{ id: "welcom", title: "Welcome", text: "journaled", bases: [hashText("# Welcome")] }],
+      `${JOURNAL_PREFIX}expired`,
+    );
+    clock = 1_000 + TRASH_RETENTION_MS;
+    const reopened = createLibrary(dir, { now: () => clock, recoverJournals: true });
+    const docs = await reopened.load();
+    expect(docs.map((doc) => doc.id)).toEqual(["second"]);
+    expect(reopened.trash()).toEqual([]);
+    expect(dir.files()).toEqual({ "Second note.md": "# Second" });
+    expect(readJournals()).toEqual([]);
+  });
+
   it("purges chosen items, empties the trash, and removes their files", async () => {
     const dir = await seeded();
     const library = createLibrary(dir);

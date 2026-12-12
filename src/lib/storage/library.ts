@@ -395,6 +395,7 @@ export function createLibrary(directory: Directory, options: LibraryOptions = {}
         );
         if (recovered.changed) await bin.write(TRASH_FILE, serializeTrash(recovered.items));
         setTrash(recovered.items);
+        const trashedIds = new Set(recovered.items.map((item) => item.id));
         const expired = recovered.items.filter((item) =>
           isExpired(item, now(), options.trashRetentionMs ?? TRASH_RETENTION_MS),
         );
@@ -405,7 +406,6 @@ export function createLibrary(directory: Directory, options: LibraryOptions = {}
           );
         if (options.recoverJournals) {
           for (const snapshot of readJournals()) {
-            const trashedIds = new Set(trashItems.map((item) => item.id));
             const pending = (JSON.parse(snapshot.value) as unknown[])
               .filter(isJournalEntry)
               .filter((entry) => !trashedIds.has(entry.id));
