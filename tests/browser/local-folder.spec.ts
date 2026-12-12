@@ -7,11 +7,41 @@ const BROWSER_FILES = TEST_DOCUMENTS.map((doc) => `${doc.title}.md`).sort();
 
 async function stubFolderPicker(page: Page): Promise<void> {
   await page.addInitScript((folder) => {
-    Object.defineProperty(window, "showDirectoryPicker", {
-      configurable: true,
-      value: async () =>
-        (await navigator.storage.getDirectory()).getDirectoryHandle(folder, { create: true }),
-    });
+    const picked = async () =>
+      (await navigator.storage.getDirectory()).getDirectoryHandle(folder, { create: true });
+    Object.defineProperty(window, "showDirectoryPicker", { configurable: true, value: picked });
+
+    const put = Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, "put")!
+      .value as IDBObjectStore["put"];
+    IDBObjectStore.prototype.put = function (value, key) {
+      const stored =
+        value?.handle instanceof FileSystemDirectoryHandle
+          ? { ...value, handle: { kind: "directory", name: value.handle.name, stubbed: true } }
+          : value;
+      return put.call(this, stored, key);
+    };
+
+    const get = Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, "get")!
+      .value as IDBObjectStore["get"];
+    IDBObjectStore.prototype.get = function (key) {
+      const request = get.call(this, key);
+      const transaction = this.transaction;
+      const complete = transaction.oncomplete;
+      let value: unknown;
+      let ready = Promise.resolve();
+      request.addEventListener("success", () => {
+        const raw = Reflect.get(IDBRequest.prototype, "result", request);
+        value = raw;
+        if (raw?.handle?.stubbed)
+          ready = picked().then((handle) => {
+            value = { ...raw, handle };
+          });
+      });
+      Object.defineProperty(request, "result", { get: () => value });
+      if (complete)
+        transaction.oncomplete = (event) => ready.then(() => complete.call(transaction, event));
+      return request;
+    };
   }, FOLDER);
 }
 
@@ -49,7 +79,7 @@ test("an opt-in folder library keeps documents as files in the chosen folder and
   await page
     .getByRole("button", { name: "Document title: Untitled. Click to rename", exact: true })
     .click();
-  const titleField = page.getByRole("combobox", { name: "Document title", exact: true });
+  const titleField = page.getByRole("textbox", { name: "Document title", exact: true });
   await titleField.fill("Folder draft");
   await titleField.press("Enter");
   const editor = page.getByRole("textbox", { name: "Markdown editor", exact: true });
@@ -213,7 +243,7 @@ test("an edit journaled by a folder library waits for that folder instead of lan
   await page
     .getByRole("button", { name: "Document title: Untitled. Click to rename", exact: true })
     .click();
-  const titleField = page.getByRole("combobox", { name: "Document title", exact: true });
+  const titleField = page.getByRole("textbox", { name: "Document title", exact: true });
   await titleField.fill("Folder journal");
   await titleField.press("Enter");
   const editor = page.getByRole("textbox", { name: "Markdown editor", exact: true });
