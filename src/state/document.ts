@@ -178,12 +178,28 @@ export function loadDocuments(
  * Appends documents discovered outside the app without changing the active
  * one. When nothing is open yet, the first arrival opens.
  */
-export function addDocuments(records: readonly DocumentInput[]): void {
+export function addDocuments(
+  records: readonly DocumentInput[],
+  order: readonly string[] = [],
+): void {
   if (records.length === 0) return;
   const existing = new Set(untrack(documents).map((doc) => doc.id));
   const fresh = toRecords(records.filter((record) => !existing.has(record.id)));
   if (fresh.length === 0) return;
-  setDocumentsSignal((list) => [...list, ...fresh]);
+  const rank = new Map(order.map((id, index) => [id, index]));
+  setDocumentsSignal((list) => {
+    const next = [...list];
+    for (const doc of fresh) {
+      const position = rank.get(doc.id);
+      const before =
+        position === undefined
+          ? -1
+          : next.findIndex((other) => (rank.get(other.id) ?? -1) > position);
+      if (before === -1) next.push(doc);
+      else next.splice(before, 0, doc);
+    }
+    return next;
+  });
   if (!untrack(activeDocumentId)) activate(fresh[0].id);
 }
 

@@ -110,7 +110,11 @@ async function open(directory: Directory): Promise<void> {
     },
     onRefresh: (result) => {
       if (library !== opened) return;
-      applyRefresh(result, new Set(opened.trash().map((item) => item.id)));
+      applyRefresh(
+        result,
+        new Set(opened.trash().map((item) => item.id)),
+        opened.entries().map((entry) => entry.id),
+      );
       flush();
       followRenamedFiles();
     },
@@ -194,11 +198,15 @@ export async function syncOpenedFiles(): Promise<void> {
   }
 }
 
-function applyRefresh(result: LibraryRefresh, trashed: ReadonlySet<string> = new Set()): void {
+function applyRefresh(
+  result: LibraryRefresh,
+  trashed: ReadonlySet<string> = new Set(),
+  order: readonly string[] = [],
+): void {
   for (const id of result.removed) deleteDocument(id, { keepWorkspace: trashed.has(id) });
   for (const doc of result.updated)
     replaceDocument(doc.id, doc.title, doc.text, doc.modified, doc.icon ?? null);
-  addDocuments(result.added);
+  addDocuments(result.added, order);
 }
 
 export interface TrackingWindow {

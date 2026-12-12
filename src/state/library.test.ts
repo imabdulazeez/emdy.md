@@ -874,6 +874,7 @@ describe("library trash", () => {
     expect(documentPosition("weekly")).toEqual({ anchor: 4, head: 4, line: 2 });
 
     expect(await restoreDocument("weekly")).toBe("weekly");
+    expect(documents().map((doc) => doc.id)).toEqual(TEST_DOCUMENTS.map((doc) => doc.id));
     expect(findDocument("weekly")?.text).toBe(text);
     expect(browser.files()["Weekly sync — product.md"]).toBe(text);
     expect(trashedDocuments()).toEqual([]);
