@@ -954,6 +954,32 @@ describe("library trash", () => {
     expect(await library.restore("welcom")).toBeNull();
   });
 
+  it("reports a save once a restore or purge succeeds with nothing else waiting", async () => {
+    const dir = await seeded();
+    let saves = 0;
+    const library = createLibrary(dir, { writeDelayMs: 10_000, onSaved: () => saves++ });
+    await library.load();
+    library.remove("welcom");
+    library.remove("second");
+    await library.flush();
+    const bin = dir.childDirectory(CATALOG_DIRECTORY)!.childDirectory(TRASH_DIRECTORY)!;
+    const removeFile = bin.remove;
+    bin.remove = async () => {
+      throw new Error("cannot remove");
+    };
+    await expect(library.restore("welcom")).rejects.toThrow("cannot remove");
+    await expect(library.purge(["second"])).rejects.toThrow("cannot remove");
+    bin.remove = removeFile;
+    saves = 0;
+    await library.restore("welcom");
+    expect(saves).toBe(1);
+    await library.purge(["second"]);
+    expect(saves).toBe(2);
+    library.save({ id: "draft1", title: "Draft", text: "# Draft" });
+    await library.purge();
+    expect(saves).toBe(2);
+  });
+
   it("purges chosen items, empties the trash, and removes their files", async () => {
     const dir = await seeded();
     const library = createLibrary(dir);

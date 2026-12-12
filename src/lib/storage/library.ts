@@ -377,6 +377,10 @@ export function createLibrary(directory: Directory, options: LibraryOptions = {}
 
   const commit = (fresh = false) => enqueue(() => persist(fresh));
 
+  const reportSaved = () => {
+    if (dirty.size === 0 && removed.size === 0) options.onSaved?.();
+  };
+
   const scheduled = debounce(
     () => void commit().catch(() => undefined),
     options.writeDelayMs ?? LIBRARY_WRITE_DELAY_MS,
@@ -468,11 +472,13 @@ export function createLibrary(directory: Directory, options: LibraryOptions = {}
           setTrash(items);
           const result = publish(loaded);
           options.onRefresh?.(result);
+          reportSaved();
           return result.added.find((doc) => doc.id === id) ?? null;
         }
         const text = await readOptional(await openTrash(directory), item.trashFile);
         if (text === null) {
           await apply(loaded, plan(loaded, [], [], [], { items, drop: [item] }));
+          reportSaved();
           return null;
         }
         const busy = (candidate: string) =>
@@ -501,6 +507,7 @@ export function createLibrary(directory: Directory, options: LibraryOptions = {}
         };
         loaded = await apply(loaded, plan(loaded, [doc], [], [], { items, drop: [item] }));
         options.onRefresh?.(publish(loaded));
+        reportSaved();
         return loaded.find((candidate) => candidate.id === restoredId) ?? null;
       }),
     purge: (ids) =>
@@ -511,9 +518,11 @@ export function createLibrary(directory: Directory, options: LibraryOptions = {}
         const drop = items.filter((item) => wanted === null || wanted.has(item.id));
         if (drop.length === 0) {
           setTrash(items);
+          reportSaved();
           return [];
         }
         await apply(loaded, plan(loaded, [], [], [], { items, drop }));
+        reportSaved();
         return drop.map((item) => item.id);
       }),
     trash: () => trashItems,
