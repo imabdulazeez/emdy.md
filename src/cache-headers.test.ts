@@ -26,8 +26,16 @@ describe("public/_headers", () => {
   it("leaves the page and unhashed files to revalidate", () => {
     for (const [path, headers] of rules) {
       if (path === "/assets/*") continue;
-      expect(headers.join("\n")).not.toMatch(/immutable/);
+      expect(headers.join("\n")).not.toMatch(/immutable|max-age/);
     }
-    expect([...rules.keys()]).toEqual(["/assets/*"]);
+    expect([...rules.keys()]).toEqual(["/assets/*", "/sw.js", "/manifest.webmanifest"]);
+  });
+
+  it("revalidates the service worker and manifest so each deploy reaches installed apps", () => {
+    expect(rules.get("/sw.js")).toEqual(["Cache-Control: no-cache"]);
+    expect(rules.get("/manifest.webmanifest")).toEqual([
+      "Content-Type: application/manifest+json; charset=utf-8",
+      "Cache-Control: no-cache",
+    ]);
   });
 });

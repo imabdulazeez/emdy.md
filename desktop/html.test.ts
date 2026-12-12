@@ -49,6 +49,27 @@ describe("contentSecurityPolicy", () => {
 describe("desktopHtml", () => {
   const html = desktopHtml(indexHtml);
 
+  it("drops the web app manifest and the browser theme colours", () => {
+    expect(indexHtml).toMatch(/rel="manifest"/);
+    expect(indexHtml).toMatch(/name="theme-color"/);
+    expect(html).not.toMatch(/manifest/);
+    expect(html).not.toMatch(/theme-color/);
+    expect(html).not.toMatch(/media="\(prefers-color-scheme/);
+  });
+
+  it("strips a manifest link and theme-color tags written on several lines", () => {
+    const markup = [
+      "<head>",
+      '<link rel="manifest" href="/manifest.webmanifest" />',
+      '<meta\n  name="theme-color"\n  media="(prefers-color-scheme: dark)"\n  content="#121213"\n/>',
+      '<meta name="color-scheme" content="light dark" />',
+      "</head>",
+    ].join("\n");
+    expect(stripWebOnlyTags(markup)).toBe(
+      '<head>\n<meta name="color-scheme" content="light dark" />\n</head>',
+    );
+  });
+
   it("drops the web-only links, share cards, and structured data", () => {
     expect(html).not.toMatch(/rel="canonical"/);
     expect(html).not.toMatch(/rel="icon"/);
