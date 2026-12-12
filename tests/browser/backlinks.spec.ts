@@ -34,6 +34,8 @@ const SECRETS = [HUB, ALPHA, BETA].flatMap((doc) => [
   doc.title.toLowerCase().replace(/ /g, "-"),
 ]);
 
+const documentURL = (id: string) => new RegExp(`#/d/[a-z0-9-]*${id}(?:/[a-z0-9-]+)?$`);
+
 const row = (page: Page, name: string) =>
   page
     .getByRole("list", { name: "Documents", exact: true })
@@ -50,7 +52,7 @@ test("linked from lists backlinks, opens them, and links an unlinked mention", a
 }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await seedLibrary(page, [HUB, ALPHA, BETA]);
-  await expect(page).toHaveURL(new RegExp(`#/d/[a-z0-9-]*${HUB.id}$`));
+  await expect(page).toHaveURL(documentURL(HUB.id));
 
   const list = linkedFrom(page);
   await expect(list.getByRole("listitem")).toHaveCount(2);
@@ -61,7 +63,7 @@ test("linked from lists backlinks, opens them, and links an unlinked mention", a
   await expect(beta).toHaveAccessibleDescription("Budget the ledger");
 
   await alpha.click();
-  await expect(page).toHaveURL(new RegExp(`#/d/[a-z0-9-]*${ALPHA.id}$`));
+  await expect(page).toHaveURL(documentURL(ALPHA.id));
   const linkLine = page.locator(".cm-line", { hasText: "Zephyr%20Ledger.md" });
   await expect(linkLine).toBeVisible();
   await expect
@@ -71,7 +73,7 @@ test("linked from lists backlinks, opens them, and links an unlinked mention", a
   await expect(contents(page).getByText("No other documents link here yet.")).toBeVisible();
 
   await row(page, HUB.title).click();
-  await expect(page).toHaveURL(new RegExp(`#/d/[a-z0-9-]*${HUB.id}$`));
+  await expect(page).toHaveURL(documentURL(HUB.id));
   const mentionsToggle = contents(page).getByRole("button", {
     name: "Unlinked mentions",
     exact: true,
@@ -91,7 +93,7 @@ test("linked from lists backlinks, opens them, and links an unlinked mention", a
   await expect.poll(() => readLibraryFile(page, `${BETA.title}.md`)).toContain(linked);
 
   await page.reload();
-  await expect(page).toHaveURL(new RegExp(`#/d/[a-z0-9-]*${HUB.id}$`));
+  await expect(page).toHaveURL(documentURL(HUB.id));
   await expect(linkedFrom(page).getByRole("listitem")).toHaveCount(2);
   await row(page, BETA.title).click();
   await expect(
