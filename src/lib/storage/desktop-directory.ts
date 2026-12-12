@@ -5,6 +5,7 @@ import {
   type FolderPath,
 } from "../desktop/bridge";
 import { LIBRARY_LOCK, type Directory } from "./directory";
+import { desktopLibraryIdentity, type LibrarySource } from "./library-identity";
 
 type Locks = Pick<LockManager, "request"> | undefined;
 
@@ -39,10 +40,13 @@ function folderDirectory(
   };
 }
 
-export async function createDesktopDirectory(
+export async function openDesktopLibrary(
   bridge: Pick<DesktopBridge, "folder">,
   locks: Locks = globalThis.navigator?.locks,
-): Promise<Directory> {
-  const session = unwrapFolderResult(await bridge.folder.open());
-  return folderDirectory(bridge.folder, session, [], locks);
+): Promise<LibrarySource> {
+  const { session, library } = unwrapFolderResult(await bridge.folder.open());
+  return {
+    directory: folderDirectory(bridge.folder, session, [], locks),
+    identity: desktopLibraryIdentity(library),
+  };
 }

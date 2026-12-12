@@ -12,8 +12,13 @@ export type FolderResult<T> = { ok: true; value: T } | { ok: false; error: Folde
 
 export type FolderPath = readonly string[];
 
+export interface FolderSession {
+  session: number;
+  library: string;
+}
+
 export interface FolderApi {
-  open: () => Promise<FolderResult<number>>;
+  open: () => Promise<FolderResult<FolderSession>>;
   ensure: (session: number, path: FolderPath) => Promise<FolderResult<null>>;
   list: (session: number, path: FolderPath) => Promise<FolderResult<FileInfo[]>>;
   stat: (session: number, path: FolderPath, name: string) => Promise<FolderResult<FileInfo>>;

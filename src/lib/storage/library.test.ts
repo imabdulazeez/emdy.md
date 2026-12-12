@@ -389,6 +389,7 @@ describe("library saving", () => {
     const key = `${JOURNAL_PREFIX}closed`;
     writeJournal(
       [{ id: "welcom", title: "Welcome", text: "# Welcome", bases: [hashText("# Welcome")], icon }],
+      "opfs",
       key,
     );
     try {
@@ -399,6 +400,55 @@ describe("library saving", () => {
       expect(readJournals().some((snapshot) => snapshot.key === key)).toBe(false);
       const reopened = await createLibrary(dir).load();
       expect(reopened.find((doc) => doc.id === "welcom")?.icon).toEqual(icon);
+    } finally {
+      clearJournal(key);
+    }
+  });
+
+  it("replays a journal only into the library that wrote it", async () => {
+    const folder = await seeded();
+    const browser = await seeded();
+    const key = `${JOURNAL_PREFIX}folder`;
+    writeJournal(
+      [{ id: "welcom", title: "Welcome", text: "folder edit", bases: [hashText("# Welcome")] }],
+      "folder:f1",
+      key,
+    );
+    try {
+      const other = await createLibrary(browser, { recoverJournals: true }).load();
+      expect(other.find((doc) => doc.id === "welcom")?.text).toBe("# Welcome");
+      expect(browser.files()["Welcome.md"]).toBe("# Welcome");
+      expect(readJournals().some((snapshot) => snapshot.key === key)).toBe(true);
+      const owner = createLibrary(folder, { identity: "folder:f1", recoverJournals: true });
+      expect(owner.identity).toBe("folder:f1");
+      const docs = await owner.load();
+      expect(docs.find((doc) => doc.id === "welcom")?.text).toBe("folder edit");
+      expect(folder.files()["Welcome.md"]).toBe("folder edit");
+      expect(readJournals().some((snapshot) => snapshot.key === key)).toBe(false);
+    } finally {
+      clearJournal(key);
+    }
+  });
+
+  it("replays a journal written before libraries had identities only into the default library", async () => {
+    const folder = await seeded();
+    const browser = await seeded();
+    const key = `${JOURNAL_PREFIX}legacy`;
+    window.localStorage.setItem(
+      key,
+      JSON.stringify([
+        { id: "welcom", title: "Welcome", text: "legacy edit", bases: [hashText("# Welcome")] },
+      ]),
+    );
+    try {
+      await createLibrary(folder, { identity: "folder:f1", recoverJournals: true }).load();
+      expect(folder.files()["Welcome.md"]).toBe("# Welcome");
+      expect(readJournals().some((snapshot) => snapshot.key === key)).toBe(true);
+      const library = createLibrary(browser, { recoverJournals: true });
+      expect(library.identity).toBe("opfs");
+      await library.load();
+      expect(browser.files()["Welcome.md"]).toBe("legacy edit");
+      expect(readJournals().some((snapshot) => snapshot.key === key)).toBe(false);
     } finally {
       clearJournal(key);
     }

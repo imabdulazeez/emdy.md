@@ -9,10 +9,21 @@ import {
   type ArchiveDocument,
   type ImportSummary,
 } from "~/lib/storage/archive";
-import { createDesktopDirectory } from "~/lib/storage/desktop-directory";
-import { createOriginPrivateDirectory, type Directory } from "~/lib/storage/directory";
+import { openDesktopLibrary } from "~/lib/storage/desktop-directory";
+import {
+  createOriginPrivateDirectory,
+  openFolderDirectory,
+  type Directory,
+} from "~/lib/storage/directory";
+import { handleStore, type HandleStore } from "~/lib/storage/handle-store";
 import { clearJournal, writeJournal } from "~/lib/storage/journal";
 import { createLibrary, type Library, type LibraryRefresh } from "~/lib/storage/library";
+import { librarySource, type LibrarySource } from "~/lib/storage/library-identity";
+import {
+  FolderAccessError,
+  folderPickerSupported,
+  openBrowserLibrary,
+} from "~/lib/storage/library-source";
 import {
   addDocuments,
   deleteDocument,
@@ -40,9 +51,10 @@ import {
 export type LibraryStatus =
   | { kind: "loading" }
   | { kind: "ready" }
-  | { kind: "error"; message: string };
+  | { kind: "reconnect"; folder: string }
+  | { kind: "error"; message: string; folder?: string };
 
-export type DirectorySource = () => Promise<Directory>;
+export type DirectorySource = () => Promise<Directory | LibrarySource>;
 
 export type ImportStatus =
   | { kind: "imported"; imported: number; skipped: number }
@@ -53,21 +65,50 @@ export const INVALID_ARCHIVE_MESSAGE = "This file isn’t an emdy export.";
 const [status, setStatus] = createSignal<LibraryStatus>({ kind: "loading" });
 const [saveError, setSaveError] = createSignal<string | null>(null);
 const [importOutcome, setImportOutcome] = createSignal<ImportStatus | null>(null);
+const [folder, setFolder] = createSignal<string | null>(null);
 
 export const librarySaveError = () => saveError() ?? openedFileError();
 export const importStatus = importOutcome;
+export const libraryFolderName = folder;
 
-export function defaultDirectorySource(host: object | undefined = globalThis): Promise<Directory> {
+export interface BrowserSourceOptions {
+  store?: HandleStore;
+  opfs?: () => Promise<Directory>;
+  open?: (handle: FileSystemDirectoryHandle) => Promise<Directory>;
+}
+
+export async function defaultDirectorySource(
+  host: object | undefined = globalThis,
+  options: BrowserSourceOptions = {},
+): Promise<LibrarySource> {
   const bridge = desktopBridge(host);
-  return bridge ? createDesktopDirectory(bridge) : createOriginPrivateDirectory();
+  if (bridge) return openDesktopLibrary(bridge);
+  setFolder(null);
+  const opened = await openBrowserLibrary({
+    pickerSupported: folderPickerSupported(host),
+    store: options.store ?? handleStore(),
+    opfs: options.opfs ?? (() => createOriginPrivateDirectory()),
+    open: options.open ?? ((handle) => openFolderDirectory(handle)),
+    onFolder: (handle) => {
+      sourceFolder = handle;
+    },
+  });
+  setFolder(opened.folder);
+  return { directory: opened.directory, identity: opened.identity };
 }
 
 let source: DirectorySource = () => defaultDirectorySource();
 let library: Library | null = null;
+let blockedFolder: FileSystemDirectoryHandle | null = null;
+let sourceFolder: FileSystemDirectoryHandle | null = null;
 let tracked = new Map<string, DocumentRecord>();
 const readyListeners = new Set<() => void>();
 
 export const libraryStatus = status;
+
+export function blockedLibraryFolder(): FileSystemDirectoryHandle | null {
+  return blockedFolder;
+}
 
 export function onLibraryReady(listener: () => void): () => void {
   readyListeners.add(listener);
@@ -89,9 +130,10 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-async function open(directory: Directory): Promise<void> {
+async function open({ directory, identity }: LibrarySource): Promise<void> {
   await library?.flush();
   const opened = createLibrary(directory, {
+    identity,
     recoverJournals: true,
     onError: (error) => {
       if (library === opened) setSaveError(describe(error));
@@ -120,10 +162,23 @@ async function open(directory: Directory): Promise<void> {
 
 export async function startLibrary(): Promise<void> {
   setStatus({ kind: "loading" });
+  blockedFolder = null;
+  sourceFolder = null;
   try {
-    await open(await source());
+    await open(librarySource(await source()));
   } catch (error) {
-    setStatus({ kind: "error", message: describe(error) });
+    const handle = error instanceof FolderAccessError ? error.handle : sourceFolder;
+    if (!handle) {
+      setStatus({ kind: "error", message: describe(error) });
+      return;
+    }
+    blockedFolder = handle;
+    setFolder(handle.name);
+    setStatus(
+      error instanceof FolderAccessError && error.problem === "prompt"
+        ? { kind: "reconnect", folder: handle.name }
+        : { kind: "error", message: describe(error), folder: handle.name },
+    );
   }
 }
 
@@ -140,7 +195,7 @@ export async function flushLibrary(): Promise<void> {
   flush();
   const current = library;
   if (!current) return flushOpenedFiles();
-  writeJournal(current.dirtyDocuments());
+  writeJournal(current.dirtyDocuments(), current.identity);
   try {
     await current.flush();
   } finally {
@@ -213,11 +268,16 @@ export function trackLibrary(win: TrackingWindow = window): void {
     else void syncLibrary();
   };
   const onPageHide = () => void retryLibrarySave();
+  const onFocus = () => {
+    if (untrack(folder)) void syncLibrary();
+  };
   win.document.addEventListener("visibilitychange", onVisibility);
   win.addEventListener("pagehide", onPageHide);
+  win.addEventListener("focus", onFocus);
   onCleanup(() => {
     win.document.removeEventListener("visibilitychange", onVisibility);
     win.removeEventListener("pagehide", onPageHide);
+    win.removeEventListener("focus", onFocus);
   });
 }
 
@@ -300,6 +360,9 @@ export function resetLibraryState(): void {
   resetOpenedFileState();
   setSaveError(null);
   setImportOutcome(null);
+  setFolder(null);
+  blockedFolder = null;
+  sourceFolder = null;
   tracked = new Map();
   setStatus({ kind: "loading" });
 }

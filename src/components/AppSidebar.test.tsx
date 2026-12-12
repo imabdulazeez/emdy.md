@@ -22,7 +22,13 @@ import {
 import { registerEditorApi, resetEditorApiState } from "~/state/editor-api";
 import { layoutMode, resetLayoutState, setLayoutMode } from "~/state/layout";
 import { createMemoryDirectory } from "~/lib/storage/directory";
-import { resetLibraryState, startLibrary, useLibraryDirectory } from "~/state/library";
+import { createMemoryHandleStore } from "~/lib/storage/handle-store";
+import {
+  defaultDirectorySource,
+  resetLibraryState,
+  startLibrary,
+  useLibraryDirectory,
+} from "~/state/library";
 import { applyOpenedFiles, isOpenedFile } from "~/state/opened-files";
 import { DESKTOP_BRIDGE_KEY, type DesktopPlatform } from "~/lib/desktop/bridge";
 import { createMemoryBridge, type MemoryBridge } from "~/lib/desktop/memory-bridge";
@@ -141,6 +147,30 @@ describe("AppSidebar", () => {
     expect(screen.queryByText("Mode")).toBeNull();
     expect(screen.queryByRole("button", { name: /Raw Markdown/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Focus mode/ })).toBeNull();
+  });
+
+  it("names the folder a folder library lives in instead of the brand", async () => {
+    restoreDirectory();
+    const handle = {
+      kind: "directory",
+      name: "Notes",
+      queryPermission: async () => "granted",
+    } as unknown as FileSystemDirectoryHandle;
+    restoreDirectory = useLibraryDirectory(() =>
+      defaultDirectorySource(
+        { showDirectoryPicker: async () => handle },
+        {
+          store: createMemoryHandleStore({ handle, active: true }),
+          open: async () => createMemoryDirectory(),
+        },
+      ),
+    );
+    await startLibrary();
+    mount();
+    const name = screen.getByTestId("library-name");
+    expect(name).toHaveTextContent("Notes");
+    expect(name).toHaveAttribute("title", "Notes");
+    expect(screen.queryByText("emdy")).toBeNull();
   });
 
   it("lets the desktop window be dragged by the sidebar header", () => {

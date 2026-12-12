@@ -12,12 +12,13 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   createFolderAccess,
   describeFailure,
   FolderFault,
+  folderLibraryId,
   isSafeSegment,
   stagingName,
   writeStaged,
@@ -81,13 +82,29 @@ describe("describeFailure", () => {
 
 describe("createFolderAccess", () => {
   it("opens an existing folder and reports a missing one by name", async () => {
-    expect(await access().open()).toEqual({ ok: true, value: 1 });
+    expect(await access().open()).toEqual({
+      ok: true,
+      value: { session: 1, library: folderLibraryId(root) },
+    });
     const missing = join(root, "gone");
     const result = await createFolderAccess({ root: () => missing, session: () => 1 }).open();
     expect(result).toEqual({
       ok: false,
       error: { name: "NotFoundError", message: `The folder “${missing}” can’t be found.` },
     });
+  });
+
+  it("names each folder by an opaque id that does not change between sessions", async () => {
+    const first = await createFolderAccess({ root: () => root, session: () => 1 }).open();
+    const later = await createFolderAccess({ root: () => root, session: () => 7 }).open();
+    const other = join(root, "other");
+    await mkdir(other);
+    const elsewhere = await createFolderAccess({ root: () => other, session: () => 1 }).open();
+    if (!first.ok || !later.ok || !elsewhere.ok) throw new Error("open failed");
+    expect(first.value.library).toMatch(/^[0-9a-f]{32}$/);
+    expect(first.value.library).not.toContain(basename(root));
+    expect(later.value).toEqual({ session: 7, library: first.value.library });
+    expect(elsewhere.value.library).not.toBe(first.value.library);
   });
 
   it("creates the default folder when it is missing", async () => {
@@ -97,7 +114,7 @@ describe("createFolderAccess", () => {
       session: () => 1,
       createRoot: () => true,
     }).open();
-    expect(result).toEqual({ ok: true, value: 1 });
+    expect(result).toEqual({ ok: true, value: { session: 1, library: folderLibraryId(missing) } });
     expect((await stat(missing)).isDirectory()).toBe(true);
   });
 
