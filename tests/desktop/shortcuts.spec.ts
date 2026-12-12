@@ -98,3 +98,35 @@ test("a shortcut that is also in the menu bar runs its command once", async () =
   await expect(editor).toHaveText("Kept by Save");
   await expect(page.locator("[data-document-row]")).toHaveCount(1);
 });
+
+test("Mod-Shift-P and the View menu open the command palette in the desktop app", async () => {
+  session = await launchDesktop(sandbox);
+  const { app, page } = session;
+  await page.getByRole("button", { name: "New document", exact: true }).first().click();
+  const editor = page.getByRole("textbox", { name: "Markdown editor", exact: true });
+  await expect(editor).toBeFocused();
+  const palette = page.getByRole("dialog", { name: "Command palette", exact: true });
+
+  expect(await menuAccelerator(app, "command-palette")).toBe("CmdOrCtrl+Shift+P");
+
+  await page.keyboard.press("ControlOrMeta+Shift+KeyP");
+  await expect(palette).toBeVisible();
+  await expect(palette.getByRole("combobox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(palette).toHaveCount(0);
+  await expect(editor).toBeFocused();
+
+  await page.keyboard.press("ControlOrMeta+Alt+KeyP");
+  await expect(palette).toHaveCount(0);
+
+  await clickMenuItem(app, "command-palette");
+  await expect(palette).toBeVisible();
+  await expect(palette.getByRole("combobox")).toBeFocused();
+  await page.keyboard.type(">toggle focus");
+  await expect(palette.getByRole("option").first().locator("kbd")).toHaveText(
+    process.platform === "darwin" ? "⌘⇧F" : "Ctrl+Shift+F",
+  );
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Exit focus mode", exact: true })).toBeVisible();
+  await expect(editor).toBeFocused();
+});

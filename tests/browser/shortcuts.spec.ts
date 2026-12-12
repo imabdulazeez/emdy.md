@@ -49,6 +49,19 @@ test("global shortcuts act from inside the editor without typing into the docume
   await expect(panel).toHaveCount(0);
   await expect(editor).toBeFocused();
 
+  await page.keyboard.press("ControlOrMeta+Alt+KeyP");
+  const palette = page.getByRole("dialog", { name: "Command palette", exact: true });
+  await expect(palette).toBeVisible();
+  await expect(palette.getByRole("combobox")).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+Alt+KeyP");
+  await expect(palette).toHaveCount(0);
+  await expect(editor).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+Alt+KeyP");
+  await expect(palette).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(palette).toHaveCount(0);
+  await expect(editor).toBeFocused();
+
   await expect(editor).toHaveText(original, { useInnerText: true });
 
   const rows = sidebar.locator("[data-document-row]");

@@ -53,6 +53,13 @@ export const SHORTCUTS = [
   { id: "save", keys: "Mod-s", label: "Save", group: "File" },
   { id: "toggle-sidebar", keys: "Mod-\\", label: "Toggle sidebar", group: "View" },
   { id: "search", keys: "Mod-p", label: "Search documents", group: "View" },
+  {
+    id: "command-palette",
+    keys: "Mod-Alt-p",
+    desktopKeys: "Mod-Shift-p",
+    label: "Command palette",
+    group: "View",
+  },
   { id: "toggle-focus", keys: "Mod-Shift-f", label: "Toggle focus mode", group: "View" },
   { id: "switch-pane", keys: "Mod-Alt-s", label: "Switch split pane", group: "View" },
   { id: "close-split", keys: "Mod-Alt-Shift-s", label: "Close split view", group: "View" },
@@ -231,6 +238,7 @@ export interface GlobalShortcutHandlers {
   toggleShortcuts(): void;
   toggleSettings(): void;
   focusSearch(): void;
+  openCommandPalette(): void;
   createDocument(): void;
   save(): void;
   switchPane(): void;
@@ -249,6 +257,7 @@ export const GLOBAL_SHORTCUTS: readonly (readonly [
   ["new-document", (handlers) => handlers.createDocument()],
   ["save", (handlers) => handlers.save()],
   ["search", (handlers) => handlers.focusSearch()],
+  ["command-palette", (handlers) => handlers.openCommandPalette()],
   ["toggle-focus", (handlers) => handlers.toggleFocusMode()],
   ["switch-pane", (handlers) => handlers.switchPane()],
   ["close-split", (handlers) => handlers.closeSplit()],

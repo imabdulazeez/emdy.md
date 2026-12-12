@@ -26,6 +26,8 @@ import { resetEditorApiState } from "~/state/editor-api";
 import { layoutMode, resetLayoutState } from "~/state/layout";
 import { resetLibraryState, startLibrary, useLibraryDirectory } from "~/state/library";
 import { resetNavigationState, view } from "~/state/navigation";
+import { paletteOpen, resetPaletteState } from "~/state/palette";
+import { resetHeadingIndexState } from "~/state/palette-actions";
 import { resetStatsState } from "~/state/stats";
 import { BUILT_IN_THEMES, DEFAULT_THEME } from "~/lib/themes/palettes";
 import { resetThemeState, selectTheme, setThemePreference } from "~/state/theme";
@@ -95,6 +97,8 @@ afterEach(() => {
   resetThemeState();
   resetThemeDraft();
   resetUiState();
+  resetPaletteState();
+  resetHeadingIndexState();
   resetStatsState();
   resetCursorState();
   resetEditorApiState();
@@ -544,6 +548,75 @@ describe("AppShell", () => {
     await user.keyboard("{Control>}{Alt>}n{/Alt}{/Control}");
     expect(documents()).toHaveLength(1);
     expect(await screen.findByRole("textbox", { name: "Markdown editor" })).toBeInTheDocument();
+  });
+
+  it("opens the command palette with Mod-Alt-P and runs a command from it", async () => {
+    const user = userEvent.setup();
+    await mount();
+    const editor = screen.getByRole("textbox", { name: "Markdown editor" });
+    editor.focus();
+    await user.keyboard("{Control>}{Alt>}p{/Alt}{/Control}");
+    expect(paletteOpen()).toBe(true);
+    const dialog = await screen.findByRole("dialog", { name: "Command palette" });
+    const input = within(dialog).getByRole("combobox");
+    await waitFor(() => expect(input).toHaveFocus());
+    await user.keyboard(">toggle focus");
+    expect(screen.getAllByRole("option")[0]).toHaveTextContent("Toggle focus mode");
+    await user.keyboard("{Enter}");
+    expect(paletteOpen()).toBe(false);
+    expect(focusMode()).toBe(true);
+    expect(editor).toHaveFocus();
+  });
+
+  it("closes the command palette on Escape without leaving focus mode or settings", async () => {
+    const user = userEvent.setup();
+    await mount();
+    flush(() => setFocusMode(true));
+    const editor = screen.getByRole("textbox", { name: "Markdown editor" });
+    editor.focus();
+    await user.keyboard("{Control>}{Alt>}p{/Alt}{/Control}");
+    await screen.findByRole("dialog", { name: "Command palette" });
+    await user.keyboard("{Escape}");
+    expect(paletteOpen()).toBe(false);
+    expect(focusMode()).toBe(true);
+    expect(editor).toHaveFocus();
+
+    flush(() => setFocusMode(false));
+    await user.keyboard("{Control>},{/Control}");
+    expect(view()).toBe("settings");
+    await user.keyboard("{Control>}{Alt>}p{/Alt}{/Control}");
+    await screen.findByRole("dialog", { name: "Command palette" });
+    await user.keyboard("{Escape}");
+    expect(paletteOpen()).toBe(false);
+    expect(view()).toBe("settings");
+  });
+
+  it("toggles the command palette with Mod-Shift-P and the menu in the desktop app", async () => {
+    const bridge = createMemoryBridge(null);
+    host[DESKTOP_BRIDGE_KEY] = bridge;
+    const user = userEvent.setup();
+    await mount();
+    await user.keyboard("{Control>}{Alt>}p{/Alt}{/Control}");
+    expect(paletteOpen()).toBe(false);
+    await user.keyboard("{Control>}{Shift>}P{/Shift}{/Control}");
+    expect(paletteOpen()).toBe(true);
+    await screen.findByRole("dialog", { name: "Command palette" });
+    await user.keyboard("{Control>}{Shift>}P{/Shift}{/Control}");
+    expect(paletteOpen()).toBe(false);
+    flush(() => bridge.sendCommand("command-palette"));
+    flush();
+    expect(paletteOpen()).toBe(true);
+  });
+
+  it("opens a heading in another document from the command palette", async () => {
+    const user = userEvent.setup();
+    await mount();
+    await user.keyboard("{Control>}{Alt>}p{/Alt}{/Control}");
+    await screen.findByRole("dialog", { name: "Command palette" });
+    await user.keyboard("#decisions");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(activeDocumentId()).toBe("weekly"));
+    expect(window.location.hash).toBe("#/d/weekly-sync-product-weekly/decisions");
   });
 
   it("closes the shortcuts panel and keeps focus on search after Mod-P", async () => {
