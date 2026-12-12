@@ -225,7 +225,7 @@ test("Undo brings a deleted document back under the same URL with identical cont
   await seedLibrary(page);
   const editor = page.getByRole("textbox", { name: "Markdown editor", exact: true });
   await sidebarButton(page, WEEKLY).click();
-  await expect(page).toHaveURL(new RegExp(`#/d/[a-z0-9-]*${WEEKLY_DOC.id}(/|$)`));
+  await expect(page).toHaveURL(new RegExp(`#/d/[a-z0-9-]*${WEEKLY_DOC.id}/[a-z0-9-]+$`));
   const url = page.url();
   await expect(editor).toContainText("# Weekly sync — product");
   await expect.poll(() => readLibraryFile(page, `${WEEKLY}.md`)).toBe(WEEKLY_DOC.text);

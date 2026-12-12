@@ -2,7 +2,7 @@ import { createSignal, untrack } from "solid-js";
 import { openDocument } from "./document";
 import type { Library } from "~/lib/storage/library";
 import { currentLibrary, onLibraryReady, restoreFromTrash, trashDocument } from "./library";
-import { closeSettings } from "./navigation";
+import { closeSettings, documentHeading, revealHeading } from "./navigation";
 import { requestPaneFocus } from "./ui";
 
 export const UNDO_DELETE_MS = 8_000;
@@ -19,6 +19,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 const holds = new Set<NoticeHold>();
 let restoring: DeletedNotice | null = null;
 let noticeLibrary: Library | null = null;
+let noticeHeading: string | null = null;
 
 export const deletedNotice = notice;
 
@@ -50,9 +51,11 @@ export function dismissDeletedNotice(): void {
 }
 
 export function moveToTrash(id: string): boolean {
+  const heading = documentHeading(id);
   const removed = trashDocument(id);
   if (!removed) return false;
   noticeLibrary = currentLibrary();
+  noticeHeading = heading;
   setNotice({ id: removed.id, title: removed.title });
   startTimer();
   return true;
@@ -66,6 +69,7 @@ export async function undoDelete(): Promise<boolean> {
     return false;
   }
   restoring = current;
+  const heading = noticeHeading;
   stopTimer();
   try {
     const outcome = await restoreFromTrash(current.id);
@@ -76,6 +80,7 @@ export async function undoDelete(): Promise<boolean> {
     }
     if (latest) dismissDeletedNotice();
     if (outcome.kind !== "restored" || !openDocument(outcome.id)) return false;
+    revealHeading(outcome.id, heading);
   } finally {
     restoring = null;
   }

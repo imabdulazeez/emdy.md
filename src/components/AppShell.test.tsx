@@ -31,8 +31,8 @@ import {
   useLibraryDirectory,
 } from "~/state/library";
 import { resetNavigationState, view } from "~/state/navigation";
-import { resetStatsState } from "~/state/stats";
-import { deletedNotice, moveToTrash, resetTrashState } from "~/state/trash";
+import { outlineDocumentId, resetStatsState } from "~/state/stats";
+import { deletedNotice, moveToTrash, resetTrashState, undoDelete } from "~/state/trash";
 import { BUILT_IN_THEMES, DEFAULT_THEME } from "~/lib/themes/palettes";
 import { resetThemeState, selectTheme, setThemePreference } from "~/state/theme";
 import {
@@ -283,6 +283,22 @@ describe("AppShell", () => {
     await waitFor(() => expect(cursor().line).toBe(9));
     expect(location()).toBe(documentHref(target, { heading: "two-2" }));
     expect(window.location.pathname).toBe("/");
+  });
+
+  it("brings back the heading in the URL as soon as Undo reopens a deleted document", async () => {
+    await mount();
+    const doc = findDocument(activeDocumentId())!;
+    const href = documentHref(doc, { heading: "heading" });
+    await waitFor(() => expect(location()).toBe(href));
+    flush(() => moveToTrash(doc.id));
+    await flushLibrary();
+    const neighbor = activeDocumentId();
+    expect(neighbor).not.toBe(doc.id);
+    await waitFor(() => expect(outlineDocumentId()).toBe(neighbor));
+    expect(await undoDelete()).toBe(true);
+    flush();
+    expect(activeDocumentId()).toBe(doc.id);
+    expect(location()).toBe(href);
   });
 
   it("opens a document from a stale slug and corrects the URL", async () => {
