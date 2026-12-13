@@ -55,6 +55,7 @@ import SettingsPage from "./SettingsPage";
 import ShortcutsPanel from "./ShortcutsPanel";
 import TitleBar from "./TitleBar";
 import StorageError from "./StorageError";
+import UndoDeleteToast from "./UndoDeleteToast";
 import { SidebarInset, SidebarProvider } from "./ui/sidebar";
 
 function Workspace() {
@@ -152,6 +153,7 @@ export default function AppShell() {
           setShortcutsOpen(false);
           return;
         }
+        if (event.target instanceof Element && event.target.closest("[data-owns-escape]")) return;
         if (view() === "settings") {
           event.preventDefault();
           closeSettings();
@@ -235,6 +237,7 @@ export default function AppShell() {
         </div>
       </SidebarInset>
       <ShortcutsPanel />
+      <UndoDeleteToast />
     </SidebarProvider>
   );
 }

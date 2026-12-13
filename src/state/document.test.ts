@@ -18,6 +18,7 @@ import {
   normalizeTitle,
   openDocument,
   openInSplit,
+  removeDocument,
   replaceDocument,
   resetDocumentState,
   sameListing,
@@ -262,6 +263,34 @@ describe("document state", () => {
     flush(() => pinDocument("gone00"));
     flush(() => loadDocuments(TEST_DOCUMENTS));
     expect(pinnedDocumentIds()).toEqual([first.id, third.id]);
+  });
+
+  it("keeps the cursor and pin of a document removed with its workspace kept", () => {
+    const [first, second] = documents();
+    flush(() => {
+      pinDocument(second.id);
+      savePosition(second.id, { line: 4 });
+      openDocument(second.id);
+    });
+    let removed: ReturnType<typeof removeDocument> = null;
+    flush(() => (removed = removeDocument(second.id, { keepWorkspace: true })));
+    expect(removed).toMatchObject({ id: second.id, title: second.title, text: second.text });
+    expect(findDocument(second.id)).toBeUndefined();
+    expect(activeDocumentId()).not.toBe(second.id);
+    expect(documentPosition(second.id)).toEqual({ anchor: 0, head: 0, line: 4 });
+    expect(pinnedDocumentIds()).toEqual([second.id]);
+    expect(removeDocument("missing")).toBeNull();
+    flush(() =>
+      loadDocuments(
+        TEST_DOCUMENTS.filter((doc) => doc.id !== second.id),
+        [second.id],
+      ),
+    );
+    expect(documentPosition(second.id)).toBeDefined();
+    expect(pinnedDocumentIds()).toEqual([second.id]);
+    flush(() => loadDocuments([first]));
+    expect(documentPosition(second.id)).toBeUndefined();
+    expect(pinnedDocumentIds()).toEqual([]);
   });
 
   it("exposes an empty placeholder before anything is loaded", () => {

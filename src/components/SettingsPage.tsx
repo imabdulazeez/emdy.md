@@ -6,6 +6,7 @@ import { Icon } from "./icons";
 import LibrarySettings from "./LibrarySettings";
 import PreferenceField from "./PreferenceField";
 import StorageSettings from "./StorageSettings";
+import TrashSettings from "./TrashSettings";
 import { SidebarTrigger } from "./ui/sidebar";
 
 export const REPOSITORY_URL = "https://github.com/imabdulazeez/emdy.md";
@@ -57,6 +58,12 @@ export default function SettingsPage() {
               Library
             </h2>
             <LibrarySettings />
+          </section>
+          <section aria-labelledby="settings-trash" class="flex flex-col gap-3">
+            <h2 id="settings-trash" class="text-[12px] text-text-faint">
+              Trash
+            </h2>
+            <TrashSettings />
           </section>
           <section aria-labelledby="settings-storage" class="flex flex-col gap-3">
             <h2 id="settings-storage" class="text-[12px] text-text-muted">

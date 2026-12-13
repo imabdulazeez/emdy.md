@@ -16,7 +16,6 @@ import {
   activeDocumentId,
   createDocument,
   currentDocumentId,
-  deleteDocument,
   documents,
   openDocument,
   openInSplit,
@@ -31,6 +30,7 @@ import { libraryStatus } from "~/state/library";
 import { closeSettings, openSettings, view } from "~/state/navigation";
 import { isOpenedFile, openedFileIds } from "~/state/opened-files";
 import { showsInOtherPane } from "~/state/split";
+import { moveToTrash } from "~/state/trash";
 import {
   isPinned,
   otherFoldersCollapsed,
@@ -355,7 +355,7 @@ export default function AppSidebar() {
         next.delete(id);
         return next;
       });
-      deleteDocument(id);
+      moveToTrash(id);
     });
   };
 
@@ -366,7 +366,7 @@ export default function AppSidebar() {
     deleting.clear();
     if (ids.length > 0)
       queueMicrotask(() => {
-        for (const id of ids) flush(() => deleteDocument(id));
+        for (const id of ids) flush(() => moveToTrash(id));
       });
   });
 

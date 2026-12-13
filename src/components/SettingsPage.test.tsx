@@ -60,7 +60,7 @@ describe("SettingsPage", () => {
     expect(themePreference()).toBe("dark");
   });
 
-  it("shows the library and storage sections and returns to the document", async () => {
+  it("shows the library, trash, and storage sections and returns to the document", async () => {
     const user = userEvent.setup();
     mount();
     const library = screen.getByRole("region", { name: "Library" });
@@ -71,6 +71,8 @@ describe("SettingsPage", () => {
     expect(within(library).getByLabelText("Import documents file")).toBeInTheDocument();
     const storage = screen.getByRole("region", { name: "Storage" });
     expect(within(storage).getByTestId("storage-location")).toHaveTextContent("This browser");
+    const trash = screen.getByRole("region", { name: "Trash" });
+    expect(within(trash).getByText("The trash is empty.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /sidebar/ })).toBeNull();
     const back = screen.getByRole("button", { name: "Back to document" });
     await screen.findByRole("button", { name: "Back to document" });

@@ -89,6 +89,12 @@ test("a file opened from another folder is edited in place and never copied into
   expect(await readFolderFile(outside, "Road map.md")).toBe(
     "# Road map\n\nFrom elsewhere. Edited in emdy.",
   );
+  await expect(
+    second.page.getByTestId("undo-delete").getByRole("button", { name: "Undo", exact: true }),
+  ).toHaveCount(0);
+  expect(
+    (await readFolderFile(join(sandbox.folder, ".emdy", "trash"), "index.json")) ?? "",
+  ).not.toContain("Road map");
   await quit(second);
 
   const third = await open();

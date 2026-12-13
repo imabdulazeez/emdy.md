@@ -24,9 +24,15 @@ import {
 } from "~/state/document";
 import { resetEditorApiState } from "~/state/editor-api";
 import { layoutMode, resetLayoutState } from "~/state/layout";
-import { resetLibraryState, startLibrary, useLibraryDirectory } from "~/state/library";
+import {
+  flushLibrary,
+  resetLibraryState,
+  startLibrary,
+  useLibraryDirectory,
+} from "~/state/library";
 import { resetNavigationState, view } from "~/state/navigation";
-import { resetStatsState } from "~/state/stats";
+import { outlineDocumentId, resetStatsState } from "~/state/stats";
+import { deletedNotice, moveToTrash, resetTrashState, undoDelete } from "~/state/trash";
 import { BUILT_IN_THEMES, DEFAULT_THEME } from "~/lib/themes/palettes";
 import { resetThemeState, selectTheme, setThemePreference } from "~/state/theme";
 import {
@@ -99,6 +105,7 @@ afterEach(() => {
   resetCursorState();
   resetEditorApiState();
   resetWorkspaceState();
+  resetTrashState();
   delete document.documentElement.dataset.theme;
   document.documentElement.removeAttribute("style");
   window.history.replaceState(null, "", "/");
@@ -278,6 +285,22 @@ describe("AppShell", () => {
     expect(window.location.pathname).toBe("/");
   });
 
+  it("brings back the heading in the URL as soon as Undo reopens a deleted document", async () => {
+    await mount();
+    const doc = findDocument(activeDocumentId())!;
+    const href = documentHref(doc, { heading: "heading" });
+    await waitFor(() => expect(location()).toBe(href));
+    flush(() => moveToTrash(doc.id));
+    await flushLibrary();
+    const neighbor = activeDocumentId();
+    expect(neighbor).not.toBe(doc.id);
+    await waitFor(() => expect(outlineDocumentId()).toBe(neighbor));
+    expect(await undoDelete()).toBe(true);
+    flush();
+    expect(activeDocumentId()).toBe(doc.id);
+    expect(location()).toBe(href);
+  });
+
   it("opens a document from a stale slug and corrects the URL", async () => {
     const target = documents()[1];
     window.history.replaceState(null, "", `/?q=1#/d/old-name-${target.id}`);
@@ -450,6 +473,35 @@ describe("AppShell", () => {
     expect(document.title).toBe(`${other.title} · emdy`);
     for (const { id } of documents()) flush(() => deleteDocument(id));
     expect(document.title).toBe("emdy · Private Markdown editor that runs in your browser");
+  });
+
+  it("lets Escape cancel a trash confirmation or dismiss the undo notice without closing settings", async () => {
+    const user = userEvent.setup();
+    await mount();
+    flush(() => moveToTrash("readng"));
+    await flushLibrary();
+    await user.keyboard("{Control>},{/Control}");
+    expect(view()).toBe("settings");
+    const trash = screen.getByRole("region", { name: "Trash" });
+    await user.click(
+      within(trash).getByRole("button", { name: "Delete Reading list permanently" }),
+    );
+    const prompt = within(trash).getByRole("group", { name: "Delete Reading list permanently?" });
+    await waitFor(() =>
+      expect(within(prompt).getByRole("button", { name: "Delete" })).toHaveFocus(),
+    );
+    await user.keyboard("{Escape}");
+    expect(
+      within(trash).queryByRole("group", { name: "Delete Reading list permanently?" }),
+    ).toBeNull();
+    expect(view()).toBe("settings");
+    screen.getByRole("button", { name: "Undo" }).focus();
+    await user.keyboard("{Escape}");
+    expect(deletedNotice()).toBeNull();
+    expect(view()).toBe("settings");
+    within(trash).getByRole("button", { name: "Empty trash" }).focus();
+    await user.keyboard("{Escape}");
+    expect(view()).toBe("document");
   });
 
   it("jumps to document search with Mod-P from focus mode", async () => {
