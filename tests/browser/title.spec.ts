@@ -17,7 +17,7 @@ test("a new document takes its title from the first line, keeps it across reload
   await expect(editor).toContainText("# Welcome to emdy");
   await page.getByRole("button", { name: "New document", exact: true }).click();
   await expect(editor).toBeFocused();
-  await expect(page.getByRole("textbox", { name: "Document title", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Document title", exact: true })).toHaveCount(0);
   await expect(titleButton(page, "Untitled")).toBeVisible();
   await expect.poll(() => listFiles(page)).toContain("Untitled.md");
 
@@ -125,7 +125,7 @@ test("a new document puts the caret in the editor and a plain first line becomes
   await page.getByRole("button", { name: "New document", exact: true }).click();
 
   await expect(editor).toBeFocused();
-  await expect(page.getByRole("textbox", { name: "Document title", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Document title", exact: true })).toHaveCount(0);
   await page.keyboard.type("Harbour walk from the lighthouse");
   await expect(editor).toHaveText("Harbour walk from the lighthouse");
   await expect(titleButton(page, "Harbour walk from the lighthouse")).toHaveAttribute(
@@ -143,7 +143,7 @@ test("a new document puts the caret in the editor and a plain first line becomes
   await page.reload();
   await expect(page).toHaveURL(url);
   await expect(titleButton(page, "Harbour walk from the lighthouse")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Document title", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Document title", exact: true })).toHaveCount(0);
   await expect(editor).toHaveText("Harbour walk from the lighthouse");
   await editor.press("ControlOrMeta+End");
   await page.keyboard.type(" to the pier");
@@ -164,8 +164,27 @@ test("a title chosen by hand stays put through edits and reloads until it is cle
   const id = documentIdFrom(page.url());
 
   await titleButton(page, "Draft heading").click();
-  const titleField = page.getByRole("textbox", { name: "Document title", exact: true });
+  const titleField = page.getByRole("combobox", { name: "Document title", exact: true });
   await expect(titleField).toHaveAttribute("placeholder", "Blank uses the first line");
+  await expect(titleField).toHaveAttribute("aria-expanded", "false");
+  await titleField.fill("");
+  await titleField.pressSequentially("@tod");
+  const dates = page.getByRole("listbox", { name: "Dates", exact: true });
+  await expect(dates).toBeVisible();
+  await expect(titleField).toHaveAttribute("aria-expanded", "true");
+  await expect(titleField).toHaveAttribute("aria-controls", (await dates.getAttribute("id"))!);
+  const highlighted = dates.getByRole("option", { selected: true });
+  await expect(highlighted).toHaveCount(1);
+  await expect(titleField).toHaveAttribute(
+    "aria-activedescendant",
+    (await highlighted.getAttribute("id"))!,
+  );
+  await titleField.press("Escape");
+  await expect(dates).toHaveCount(0);
+  await expect(titleField).toHaveAttribute("aria-expanded", "false");
+  await expect(titleField).not.toHaveAttribute("aria-controls");
+  await expect(titleField).toBeFocused();
+  await expect(titleField).toHaveValue("@tod");
   await titleField.fill("Pinned name");
   await titleField.press("Enter");
   await expect(titleButton(page, "Pinned name")).toHaveAttribute("title", "Rename document");

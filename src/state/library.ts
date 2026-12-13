@@ -13,6 +13,7 @@ import { createDesktopDirectory } from "~/lib/storage/desktop-directory";
 import { createOriginPrivateDirectory, type Directory } from "~/lib/storage/directory";
 import { clearJournal, writeJournal } from "~/lib/storage/journal";
 import { createLibrary, type Library, type LibraryRefresh } from "~/lib/storage/library";
+import type { TrashItem } from "~/lib/storage/trash";
 import {
   addDocuments,
   deleteDocument,
@@ -20,7 +21,9 @@ import {
   findDocument,
   loadDocuments,
   normalizeTitle,
+  removeDocument,
   replaceDocument,
+  reserveDocumentIds,
   type DocumentRecord,
 } from "./document";
 import { flushEditors } from "./editor-api";
@@ -37,6 +40,7 @@ import {
   saveOpenedFile,
 } from "./opened-files";
 import { clearTagFilter } from "./tags";
+import { forgetPosition, isPinned, pinDocument, unpinDocument } from "./workspace";
 
 export type LibraryStatus =
   | { kind: "loading" }
@@ -54,9 +58,13 @@ export const INVALID_ARCHIVE_MESSAGE = "This file isn’t an emdy export.";
 const [status, setStatus] = createSignal<LibraryStatus>({ kind: "loading" });
 const [saveError, setSaveError] = createSignal<string | null>(null);
 const [importOutcome, setImportOutcome] = createSignal<ImportStatus | null>(null);
+const [trash, setTrash] = createSignal<TrashItem[]>([]);
 
 export const librarySaveError = () => saveError() ?? openedFileError();
 export const importStatus = importOutcome;
+export const trashedDocuments = trash;
+
+reserveDocumentIds(() => untrack(trash).map((item) => item.id));
 
 export function defaultDirectorySource(host: object | undefined = globalThis): Promise<Directory> {
   const bridge = desktopBridge(host);
@@ -66,6 +74,7 @@ export function defaultDirectorySource(host: object | undefined = globalThis): P
 let source: DirectorySource = () => defaultDirectorySource();
 let library: Library | null = null;
 let tracked = new Map<string, DocumentRecord>();
+const departing = new Map<string, DocumentRecord>();
 const readyListeners = new Set<() => void>();
 
 export const libraryStatus = status;
@@ -102,17 +111,29 @@ async function open(directory: Directory): Promise<void> {
     },
     onRefresh: (result) => {
       if (library !== opened) return;
-      applyRefresh(result);
+      applyRefresh(
+        result,
+        new Set(opened.trash().map((item) => item.id)),
+        opened.entries().map((entry) => entry.id),
+      );
       flush();
       followRenamedFiles();
+    },
+    onTrash: (items) => {
+      if (library === opened) setTrash(items);
     },
   });
   const loaded = await opened.load();
   const outside = await loadOpenedFiles(loaded.map((doc) => doc.id));
-  const records = loadDocuments([...loaded, ...outside]);
+  const records = loadDocuments(
+    [...loaded, ...outside],
+    opened.trash().map((item) => item.id),
+  );
   useLinkCatalog(opened);
   tracked = new Map(records.map((doc) => [doc.id, doc]));
+  departing.clear();
   library = opened;
+  setTrash(opened.trash());
   setSaveError(null);
   setStatus({ kind: "ready" });
   flush();
@@ -133,7 +154,9 @@ export async function reopenLibrary(): Promise<void> {
   resetLinkState();
   resetOpenedFileState();
   clearTagFilter();
+  setTrash([]);
   tracked = new Map();
+  departing.clear();
   await startLibrary();
 }
 
@@ -177,11 +200,15 @@ export async function syncOpenedFiles(): Promise<void> {
   }
 }
 
-function applyRefresh(result: LibraryRefresh): void {
-  for (const id of result.removed) deleteDocument(id);
+function applyRefresh(
+  result: LibraryRefresh,
+  trashed: ReadonlySet<string> = new Set(),
+  order: readonly string[] = [],
+): void {
+  for (const id of result.removed) deleteDocument(id, { keepWorkspace: trashed.has(id) });
   for (const doc of result.updated)
     replaceDocument(doc.id, doc.title, doc.text, doc.modified, doc.icon ?? null);
-  addDocuments(result.added);
+  addDocuments(result.added, order);
 }
 
 export interface TrackingWindow {
@@ -204,8 +231,14 @@ export function trackLibrary(win: TrackingWindow = window): void {
     }
     for (const id of previous.keys()) {
       if (next.has(id)) continue;
-      if (ownsDocument(id)) closeOpenedFile(id);
-      else current.remove(id);
+      if (ownsDocument(id)) {
+        closeOpenedFile(id);
+        continue;
+      }
+      const last = departing.get(id);
+      departing.delete(id);
+      if (last) current.save(last);
+      current.remove(id, { pinned: isPinned(id) });
     }
     tracked = next;
   });
@@ -232,6 +265,60 @@ export async function retryLibrarySave(): Promise<boolean> {
   } catch (error) {
     setSaveError(describe(error));
     return false;
+  }
+}
+
+export function trashDocument(id: string): DocumentRecord | null {
+  if (ownsDocument(id)) {
+    deleteDocument(id);
+    return null;
+  }
+  flushEditors();
+  const removed = removeDocument(id, { keepWorkspace: true });
+  if (removed) departing.set(id, removed);
+  return removed;
+}
+
+export type RestoreOutcome =
+  | { kind: "restored"; id: string }
+  | { kind: "missing" }
+  | { kind: "failed" };
+
+export async function restoreFromTrash(id: string): Promise<RestoreOutcome> {
+  const current = library;
+  if (!current || untrack(status).kind !== "ready") return { kind: "failed" };
+  const item = current.trash().find((candidate) => candidate.id === id);
+  try {
+    const restored = await current.restore(id);
+    if (!restored || library !== current) return { kind: "missing" };
+    if (item?.pinned) pinDocument(restored.id);
+    flush();
+    return { kind: "restored", id: restored.id };
+  } catch (error) {
+    setSaveError(describe(error));
+    return { kind: "failed" };
+  }
+}
+
+export async function restoreDocument(id: string): Promise<string | null> {
+  const outcome = await restoreFromTrash(id);
+  return outcome.kind === "restored" ? outcome.id : null;
+}
+
+export async function purgeTrash(ids?: readonly string[]): Promise<string[]> {
+  const current = library;
+  if (!current || untrack(status).kind !== "ready") return [];
+  try {
+    const purged = await current.purge(ids);
+    for (const id of purged) {
+      if (findDocument(id)) continue;
+      forgetPosition(id);
+      unpinDocument(id);
+    }
+    return purged;
+  } catch (error) {
+    setSaveError(describe(error));
+    return [];
   }
 }
 
@@ -302,6 +389,8 @@ export function resetLibraryState(): void {
   resetOpenedFileState();
   setSaveError(null);
   setImportOutcome(null);
+  setTrash([]);
   tracked = new Map();
+  departing.clear();
   setStatus({ kind: "loading" });
 }

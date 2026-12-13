@@ -1,4 +1,5 @@
-import { test, expect, seedLibrary } from "./fixtures";
+import { readFileSync } from "node:fs";
+import { test, expect, seedLibrary, TEST_DOCUMENTS } from "./fixtures";
 
 declare global {
   interface Window {
@@ -14,8 +15,8 @@ test("reload keeps a new document and route, and an unknown route falls back to 
   await page
     .getByRole("button", { name: "Document title: Untitled. Click to rename", exact: true })
     .click();
-  await page.getByRole("textbox", { name: "Document title", exact: true }).fill("Reload draft");
-  await page.getByRole("textbox", { name: "Document title", exact: true }).press("Enter");
+  await page.getByRole("combobox", { name: "Document title", exact: true }).fill("Reload draft");
+  await page.getByRole("combobox", { name: "Document title", exact: true }).press("Enter");
   const editor = page.getByRole("textbox", { name: "Markdown editor", exact: true });
   await editor.fill("This draft is persisted before reload.");
   await expect(page).toHaveURL(/\/#\/d\/reload-draft-[a-z0-9]{6}$/);
@@ -293,15 +294,17 @@ test("outline entries hang their numbers, wrap long headings, and never overlap"
   expect(tenBox.y).toBeGreaterThanOrEqual(nineBox.y + nineBox.height);
 });
 
-test("bundled images, fenced code, and editing work without unexpected network requests", async ({
+test("inline images, fenced code, and editing work without unexpected network requests", async ({
   page,
   context,
 }) => {
+  const logo = `data:image/svg+xml;base64,${readFileSync("dist/logo.svg").toString("base64")}`;
   await seedLibrary(page);
   await page.getByRole("button", { name: "New document", exact: true }).click();
   const editor = page.getByRole("textbox", { name: "Markdown editor", exact: true });
   await editor.fill(
-    'Intro\n\n![Local logo](/logo.svg)\n\n```python\nprint("local")\n```\n\n```html\n<script>let local = 1</script>\n```\n\nPress <kbd>K</kbd> inline.\n\n[External link](https://example.com)\n\nAfter',
+    `Intro\n\n![Local logo](${logo})\n\n` +
+      '```python\nprint("local")\n```\n\n```html\n<script>let local = 1</script>\n```\n\nPress <kbd>K</kbd> inline.\n\n[External link](https://example.com)\n\nAfter',
   );
   await editor.press("ControlOrMeta+Home");
   await page.keyboard.press("ControlOrMeta+2");
@@ -339,8 +342,13 @@ test("bundled images, fenced code, and editing work without unexpected network r
   await expect(reader).toBeVisible();
   const line = (text: string) => reader.locator(".cm-line").filter({ hasText: text });
   await expect(line("Offline edit")).toBeVisible();
-  await expect(reader.getByRole("img", { name: "Local logo", exact: true })).toBeVisible();
-  await expect(line('print("local")')).toBeVisible();
+  const readerImage = reader.getByRole("img", { name: "Local logo", exact: true });
+  await expect(readerImage).toBeVisible();
+  const code = line('print("local")');
+  await page.locator(".cm-scroller").hover();
+  await page.mouse.wheel(0, (await readerImage.boundingBox())!.height);
+  await expect(code).toBeVisible();
+  await expect(code).toBeInViewport();
   await page.getByRole("button", { name: "Reading list", exact: true }).click();
   await expect(line("Reading list").first()).toBeVisible();
   await expect(reader.getByRole("img", { name: "Local logo", exact: true })).toHaveCount(0);
@@ -414,4 +422,54 @@ test("a pasted URL opens from the reader on a click and from the editable previe
   expect((await opened())[2]).toBe("https://example.com/docs");
   await expect(editor).toContainText("Read https://example.com/docs today");
   expect(requests.filter((request) => request.url.includes("example.com"))).toEqual([]);
+});
+
+test("reference links at the top of a long document follow a definition at the very bottom", async ({
+  page,
+}) => {
+  const filler = Array.from(
+    { length: 6000 },
+    (_, index) =>
+      `Paragraph ${index} of a long document that pushes the definition past the parser's look-ahead.`,
+  );
+  const farReferences = {
+    id: "longrf",
+    title: "Far references",
+    text: [
+      "# Far references",
+      "",
+      "Open [the reading list][Reading  List] from the top.",
+      "",
+      "| Where |",
+      "| --- |",
+      "| [Table reading list][reading list] |",
+      "",
+      "```md",
+      "[reading list]: Project%20ideas.md",
+      "```",
+      "",
+      ...filler.flatMap((line) => [line, ""]),
+      "[READING LIST]: Reading%20list.md",
+    ].join("\n"),
+  };
+  await seedLibrary(page, [farReferences, ...TEST_DOCUMENTS]);
+  await page.keyboard.press("ControlOrMeta+3");
+  const preview = page.getByRole("document", { name: "Preview", exact: true });
+  const readingHeading = preview.getByRole("heading", {
+    level: 1,
+    name: "Reading list",
+    exact: true,
+  });
+
+  await preview.getByRole("link", { name: "the reading list", exact: true }).click();
+  await expect(page).toHaveURL(/\/#\/d\/reading-list-readng(?:\/[a-z0-9-]+)?$/);
+  await expect(readingHeading).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/#\/d\/far-references-longrf(?:\/[a-z0-9-]+)?$/);
+  const tableLink = preview.getByRole("link", { name: "Table reading list", exact: true });
+  await expect(tableLink).toHaveAttribute("data-href", "Reading%20list.md");
+  await tableLink.click();
+  await expect(page).toHaveURL(/\/#\/d\/reading-list-readng(?:\/[a-z0-9-]+)?$/);
+  await expect(readingHeading).toBeVisible();
 });

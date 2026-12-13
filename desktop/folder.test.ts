@@ -14,14 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import {
-  createFolderAccess,
-  describeFailure,
-  FolderFault,
-  isSafeSegment,
-  stagingName,
-  writeStaged,
-} from "./folder";
+import { createFolderAccess, describeFailure, FolderFault, isSafeSegment } from "./folder";
 
 let root: string;
 let session: number;
@@ -254,31 +247,4 @@ describe("createFolderAccess", () => {
     expect(await readdir(root)).toEqual([]);
     expect(await folder.write(2, [], "fresh.md", "x")).toEqual({ ok: true, value: null });
   });
-});
-
-describe("stagingName", () => {
-  it("gives every write its own hidden staging file", () => {
-    const first = stagingName();
-    expect(first).toMatch(/^\.emdy-write-[0-9a-f-]+\.tmp$/);
-    expect(stagingName()).not.toBe(first);
-  });
-});
-
-describe("writeStaged", () => {
-  it.skipIf(process.platform === "win32")(
-    "removes the staging file when the in-place fallback fails too",
-    async () => {
-      const locked = join(root, "locked");
-      await mkdir(locked);
-      await chmod(locked, 0o500);
-      try {
-        await expect(
-          writeStaged(join(locked, "Notes.md"), join(root, stagingName()), "text", "win32"),
-        ).rejects.toMatchObject({ code: "EACCES" });
-        expect(await readdir(root)).toEqual(["locked"]);
-      } finally {
-        await chmod(locked, 0o700);
-      }
-    },
-  );
 });

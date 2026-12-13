@@ -546,6 +546,21 @@ describe("Editor in a split pane", () => {
     ));
   }
 
+  it("gives each pane its own mode hint and describes its editor with it", () => {
+    mountPair(() => focusedDoc.id);
+    const ids = [focusedDoc.id, backgroundDoc.id].map((id) => {
+      const hintId = hostFor(id).getAttribute("aria-describedby")!;
+      const hint = document.getElementById(hintId);
+      expect(hint).not.toBeNull();
+      expect(screen.getByTestId(`pane-${id}`).contains(hint)).toBe(true);
+      expect(hint).toHaveTextContent("Raw Markdown. Every Markdown marker is visible.");
+      return hintId;
+    });
+    expect(new Set(ids).size).toBe(2);
+    expect(document.querySelectorAll(`[id="${ids[0]}"]`)).toHaveLength(1);
+    expect(document.querySelectorAll(`[id="${ids[1]}"]`)).toHaveLength(1);
+  });
+
   it("shows each pane's own document", () => {
     mountPair(() => focusedDoc.id);
     expect(viewFor(focusedDoc.id).state.doc.toString()).toBe(focusedDoc.text);

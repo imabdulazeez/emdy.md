@@ -55,6 +55,7 @@ export interface EditorHooks {
   onSelectionChanged?: (view: EditorView) => void;
   mentions?: MentionSource;
   tags?: TagSource;
+  describedBy?: string;
 }
 
 type BlockShortcutId = Extract<(typeof SHORTCUTS)[number], { group: "Blocks" }>["id"];
@@ -161,7 +162,7 @@ export function createEditorExtensions(hooks: EditorHooks = {}): Extension[] {
     keymap.of(editorKeymap),
     EditorView.contentAttributes.of({
       "aria-label": "Markdown editor",
-      "aria-describedby": "editor-mode-hint",
+      ...(hooks.describedBy ? { "aria-describedby": hooks.describedBy } : {}),
       spellcheck: "true",
       autocorrect: "on",
       autocapitalize: "sentences",

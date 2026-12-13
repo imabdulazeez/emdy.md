@@ -825,7 +825,7 @@
   border: 0;
   opacity: 1;
   padding: 0.5rem 0.5rem 0.125rem;
-  color: var(--color-text-faint);
+  color: var(--color-text-muted);
   font-size: 11px;
 }
 
@@ -846,7 +846,7 @@
   font-family: var(--font-mono);
   font-size: 12px;
   font-style: normal;
-  color: var(--color-text-faint);
+  color: var(--color-text-muted);
   white-space: nowrap;
 }
 

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { flush } from "solid-js";
@@ -24,10 +24,16 @@ import {
 } from "~/state/document";
 import { resetEditorApiState } from "~/state/editor-api";
 import { layoutMode, resetLayoutState } from "~/state/layout";
-import { resetLibraryState, startLibrary, useLibraryDirectory } from "~/state/library";
+import {
+  flushLibrary,
+  resetLibraryState,
+  startLibrary,
+  useLibraryDirectory,
+} from "~/state/library";
 import { resetNavigationState, view } from "~/state/navigation";
-import { resetStatsState } from "~/state/stats";
 import { resetTagState, setTagFilter, tagFilter, tagTree } from "~/state/tags";
+import { outlineDocumentId, resetStatsState } from "~/state/stats";
+import { deletedNotice, moveToTrash, resetTrashState, undoDelete } from "~/state/trash";
 import { BUILT_IN_THEMES, DEFAULT_THEME } from "~/lib/themes/palettes";
 import { resetThemeState, selectTheme, setThemePreference } from "~/state/theme";
 import {
@@ -101,6 +107,7 @@ afterEach(() => {
   resetCursorState();
   resetEditorApiState();
   resetWorkspaceState();
+  resetTrashState();
   delete document.documentElement.dataset.theme;
   document.documentElement.removeAttribute("style");
   window.history.replaceState(null, "", "/");
@@ -152,7 +159,7 @@ describe("AppShell", () => {
     expect(await screen.findByRole("textbox", { name: "Markdown editor" })).toBeInTheDocument();
     expect(screen.queryByTestId("empty-library")).toBeNull();
     expect(documentLocation()).toBe(`/#/d/untitled-${activeDocumentId()}`);
-    expect(screen.queryByRole("textbox", { name: "Document title" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Document title" })).toBeNull();
     await waitFor(() =>
       expect(screen.getByRole("textbox", { name: "Markdown editor" })).toHaveFocus(),
     );
@@ -278,6 +285,22 @@ describe("AppShell", () => {
     await waitFor(() => expect(cursor().line).toBe(9));
     expect(location()).toBe(documentHref(target, { heading: "two-2" }));
     expect(window.location.pathname).toBe("/");
+  });
+
+  it("brings back the heading in the URL as soon as Undo reopens a deleted document", async () => {
+    await mount();
+    const doc = findDocument(activeDocumentId())!;
+    const href = documentHref(doc, { heading: "heading" });
+    await waitFor(() => expect(location()).toBe(href));
+    flush(() => moveToTrash(doc.id));
+    await flushLibrary();
+    const neighbor = activeDocumentId();
+    expect(neighbor).not.toBe(doc.id);
+    await waitFor(() => expect(outlineDocumentId()).toBe(neighbor));
+    expect(await undoDelete()).toBe(true);
+    flush();
+    expect(activeDocumentId()).toBe(doc.id);
+    expect(location()).toBe(href);
   });
 
   it("opens a document from a stale slug and corrects the URL", async () => {
@@ -463,6 +486,35 @@ describe("AppShell", () => {
     expect(document.title).toBe("emdy · Private Markdown editor that runs in your browser");
   });
 
+  it("lets Escape cancel a trash confirmation or dismiss the undo notice without closing settings", async () => {
+    const user = userEvent.setup();
+    await mount();
+    flush(() => moveToTrash("readng"));
+    await flushLibrary();
+    await user.keyboard("{Control>},{/Control}");
+    expect(view()).toBe("settings");
+    const trash = screen.getByRole("region", { name: "Trash" });
+    await user.click(
+      within(trash).getByRole("button", { name: "Delete Reading list permanently" }),
+    );
+    const prompt = within(trash).getByRole("group", { name: "Delete Reading list permanently?" });
+    await waitFor(() =>
+      expect(within(prompt).getByRole("button", { name: "Delete" })).toHaveFocus(),
+    );
+    await user.keyboard("{Escape}");
+    expect(
+      within(trash).queryByRole("group", { name: "Delete Reading list permanently?" }),
+    ).toBeNull();
+    expect(view()).toBe("settings");
+    screen.getByRole("button", { name: "Undo" }).focus();
+    await user.keyboard("{Escape}");
+    expect(deletedNotice()).toBeNull();
+    expect(view()).toBe("settings");
+    within(trash).getByRole("button", { name: "Empty trash" }).focus();
+    await user.keyboard("{Escape}");
+    expect(view()).toBe("document");
+  });
+
   it("jumps to document search with Mod-P from focus mode", async () => {
     const user = userEvent.setup();
     await mount();
@@ -601,11 +653,14 @@ describe("AppShell", () => {
     expect(focusMode()).toBe(false);
   });
 
-  it("starts the render worker once idle, so export works after going offline", async () => {
+  it("leaves the render worker to the export menu instead of starting it at startup", async () => {
     vi.mocked(getRenderClient).mockClear();
     await mount();
     expect(layoutMode()).toBe("editor");
-    await vi.waitFor(() => expect(getRenderClient).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(getRenderClient).not.toHaveBeenCalled();
+    fireEvent.focusIn(screen.getByRole("button", { name: "Export" }));
+    expect(getRenderClient).toHaveBeenCalledTimes(1);
   });
 
   it("lets Escape close an open @ or / menu without leaving focus mode", async () => {

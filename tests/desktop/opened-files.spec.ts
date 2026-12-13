@@ -1,6 +1,6 @@
-import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import {
   createSandbox,
@@ -89,6 +89,12 @@ test("a file opened from another folder is edited in place and never copied into
   expect(await readFolderFile(outside, "Road map.md")).toBe(
     "# Road map\n\nFrom elsewhere. Edited in emdy.",
   );
+  await expect(
+    second.page.getByTestId("undo-delete").getByRole("button", { name: "Undo", exact: true }),
+  ).toHaveCount(0);
+  expect(
+    (await readFolderFile(join(sandbox.folder, ".emdy", "trash"), "index.json")) ?? "",
+  ).not.toContain("Road map");
   await quit(second);
 
   const third = await open();
@@ -152,6 +158,42 @@ test("opening a file while the app runs hands it to the open window", async () =
     otherFolders(session.page).getByRole("button", { name: "Handed over", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await expect(editorOf(session.page)).toContainText("from a second launch");
+});
+
+test("files handed over at once are all remembered without leaving staging files behind", async () => {
+  const session = await open();
+  await expect(
+    session.page.getByRole("heading", { name: "Welcome to emdy", level: 1 }),
+  ).toBeVisible();
+
+  const names = ["Alpha", "Beta", "Gamma"];
+  const paths = names.map((name) => join(outside, `${name}.md`));
+  await Promise.all(paths.map((path, index) => writeFile(path, `# ${names[index]}`)));
+  expect(await Promise.all(paths.map((path) => launchSecondInstance(sandbox, [path])))).toEqual([
+    0, 0, 0,
+  ]);
+  for (const name of names)
+    await expect(
+      otherFolders(session.page).getByRole("button", { name, exact: true }),
+    ).toBeVisible();
+
+  await expect
+    .poll(async () => {
+      const stored = await readFolderFile(sandbox.userData, "opened-files.json");
+      if (stored === null) return [];
+      return (JSON.parse(stored) as { files: { path: string }[] }).files
+        .map((file) => basename(file.path))
+        .sort();
+    })
+    .toEqual(names.map((name) => `${name}.md`));
+  expect(
+    (await readdir(sandbox.userData)).filter((name) => name.startsWith(".emdy-write-")),
+  ).toEqual([]);
+  await quit(session);
+
+  const next = await open();
+  for (const name of names)
+    await expect(otherFolders(next.page).getByRole("button", { name, exact: true })).toBeVisible();
 });
 
 test("a Markdown file dropped on the window opens where it is", async () => {

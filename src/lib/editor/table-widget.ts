@@ -200,6 +200,7 @@ export class TableWidget extends WidgetType {
   }
 
   toDOM(view: EditorView): HTMLElement {
+    this.referenceSignature();
     const node = this.tableNode();
 
     const wrapper = document.createElement("div");

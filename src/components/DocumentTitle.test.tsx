@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@solidjs/testing-library";
+import { fireEvent, render, screen, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -54,7 +54,7 @@ describe("DocumentTitle", () => {
     const user = userEvent.setup();
     render(() => <DocumentTitle />);
     await user.click(screen.getByRole("button", { name: /Document title/ }));
-    const input = await screen.findByRole("textbox", { name: "Document title" });
+    const input = await screen.findByRole("combobox", { name: "Document title" });
     expect(input).toHaveFocus();
     await user.clear(input);
     await user.type(input, "Meeting notes{Enter}");
@@ -68,7 +68,7 @@ describe("DocumentTitle", () => {
     const user = userEvent.setup();
     render(() => <DocumentTitle />);
     await user.click(screen.getByRole("button", { name: /Document title/ }));
-    const input = await screen.findByRole("textbox", { name: "Document title" });
+    const input = await screen.findByRole("combobox", { name: "Document title" });
     await user.clear(input);
     await user.type(input, "Blurred");
     await user.tab();
@@ -79,11 +79,11 @@ describe("DocumentTitle", () => {
     const user = userEvent.setup();
     render(() => <DocumentTitle />);
     await user.click(screen.getByRole("button", { name: /Document title/ }));
-    const input = await screen.findByRole("textbox", { name: "Document title" });
+    const input = await screen.findByRole("combobox", { name: "Document title" });
     await user.clear(input);
     await user.type(input, "Discard me{Escape}");
     expect(title()).toBe("Welcome to emdy");
-    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
   });
 
   it("returns to the first line when the input is cleared", async () => {
@@ -91,7 +91,7 @@ describe("DocumentTitle", () => {
     flush(() => setTitle("Custom name"));
     render(() => <DocumentTitle />);
     await user.click(screen.getByRole("button", { name: /Document title/ }));
-    const input = await screen.findByRole("textbox", { name: "Document title" });
+    const input = await screen.findByRole("combobox", { name: "Document title" });
     expect(input).toHaveAttribute("placeholder", "Blank uses the first line");
     await user.clear(input);
     await user.keyboard("{Enter}");
@@ -103,7 +103,7 @@ describe("DocumentTitle", () => {
     flush(() => createDocument("Named"));
     render(() => <DocumentTitle />);
     await user.click(screen.getByRole("button", { name: /Document title/ }));
-    const input = await screen.findByRole("textbox", { name: "Document title" });
+    const input = await screen.findByRole("combobox", { name: "Document title" });
     await user.clear(input);
     await user.keyboard("{Enter}");
     expect(title()).toBe("Untitled");
@@ -138,21 +138,21 @@ describe("DocumentTitle", () => {
     const user = userEvent.setup();
     render(() => <DocumentTitle />);
     await user.click(screen.getByRole("button", { name: /Document title/ }));
-    const input = await screen.findByRole("textbox", { name: "Document title" });
+    const input = await screen.findByRole("combobox", { name: "Document title" });
     await user.clear(input);
     await user.keyboard("旅行");
     fireEvent.keyDown(input, { key: "Enter", isComposing: true });
-    expect(screen.getByRole("textbox", { name: "Document title" })).toHaveFocus();
+    expect(screen.getByRole("combobox", { name: "Document title" })).toHaveFocus();
     expect(title()).toBe("Welcome to emdy");
     await user.keyboard("{Enter}");
     expect(title()).toBe("旅行");
-    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
   });
 
   it("stays a button when a document is created", () => {
     render(() => <DocumentTitle />);
     flush(() => createDocument());
-    expect(screen.queryByRole("textbox", { name: "Document title" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Document title" })).toBeNull();
     expect(screen.getByRole("button", { name: /Document title: Untitled/ })).toBeInTheDocument();
     expect(titleIsAutomatic()).toBe(true);
   });
@@ -162,7 +162,7 @@ describe("DocumentTitle", () => {
     const { focus } = registerEditor();
     render(() => <DocumentTitle />);
     await user.click(screen.getByRole("button", { name: /Document title/ }));
-    await screen.findByRole("textbox", { name: "Document title" });
+    await screen.findByRole("combobox", { name: "Document title" });
     await user.keyboard("Renamed{Enter}");
     expect(title()).toBe("Renamed");
     expect(focus).not.toHaveBeenCalled();
@@ -175,7 +175,7 @@ describe("DocumentTitle", () => {
       const user = userEvent.setup();
       render(() => <DocumentTitle />);
       await user.click(screen.getByRole("button", { name: /Document title/ }));
-      const input = await screen.findByRole("textbox", { name: "Document title" });
+      const input = await screen.findByRole("combobox", { name: "Document title" });
       await user.clear(input);
       return { user, input: input as HTMLInputElement };
     }
@@ -196,6 +196,30 @@ describe("DocumentTitle", () => {
       expect(input).not.toHaveAttribute("aria-activedescendant");
       await user.keyboard(" notes{Enter}");
       expect(title()).toBe(`Journal ${today()} notes`);
+    });
+
+    it("exposes the field as a combobox whose state follows the date list", async () => {
+      const { user, input } = await editTitle();
+      expect(input).toHaveAttribute("aria-autocomplete", "list");
+      expect(input).toHaveAttribute("aria-expanded", "false");
+      expect(input).not.toHaveAttribute("aria-controls");
+      expect(input).not.toHaveAttribute("aria-activedescendant");
+      await user.type(input, "@");
+      const list = menu()!;
+      expect(input).toHaveAttribute("aria-expanded", "true");
+      expect(input).toHaveAttribute("aria-controls", list.id);
+      const options = within(list).getAllByRole("option");
+      expect(new Set(options.map((option) => option.id)).size).toBe(options.length);
+      expect(input).toHaveAttribute("aria-activedescendant", options[0].id);
+      await user.keyboard("{ArrowDown}");
+      expect(input).toHaveAttribute("aria-activedescendant", options[1].id);
+      expect(options[1]).toHaveAttribute("aria-selected", "true");
+      expect(options[0]).toHaveAttribute("aria-selected", "false");
+      await user.keyboard("{Escape}");
+      expect(input).toHaveAttribute("aria-expanded", "false");
+      expect(input).not.toHaveAttribute("aria-controls");
+      expect(input).not.toHaveAttribute("aria-activedescendant");
+      expect(input).toHaveFocus();
     });
 
     it("moves through dates with the arrow keys and accepts with Tab", async () => {
@@ -256,7 +280,7 @@ describe("DocumentTitle", () => {
       expect(menu()).toBeNull();
       expect(input).toHaveValue("@t");
       await user.keyboard("{Escape}");
-      expect(screen.queryByRole("textbox")).toBeNull();
+      expect(screen.queryByRole("combobox")).toBeNull();
       expect(title()).toBe("Welcome to emdy");
     });
 

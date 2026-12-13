@@ -1,4 +1,4 @@
-import { isHexColor, mix, mostReadable } from "./color";
+import { isHexColor, mix, mostReadable, readableMix } from "./color";
 
 export const THEME_ROLES = [
   "canvas",
@@ -124,6 +124,9 @@ export function isThemeColors(value: unknown): value is ThemeColors {
 
 export type ThemeBase = Readonly<Record<GuidedRole, string>>;
 
+export const MUTED_TEXT_CONTRAST = 4.5;
+export const FAINT_TEXT_CONTRAST = 3;
+
 const MIX: Record<ThemeAppearance, Record<string, number>> = {
   light: {
     raised: 0.05,
@@ -165,6 +168,7 @@ export function derivePalette(
   const amount = MIX[appearance];
   const { canvas, surface, text, accent } = base;
   const raised = mix(surface, text, amount.raised);
+  const backgrounds = [surface, canvas, raised];
   return {
     ...seed,
     canvas,
@@ -173,8 +177,8 @@ export function derivePalette(
     border: mix(surface, text, amount.border),
     "border-strong": mix(surface, text, amount.strong),
     text,
-    "text-muted": mix(text, surface, amount.muted),
-    "text-faint": mix(text, surface, amount.faint),
+    "text-muted": readableMix(text, surface, amount.muted, backgrounds, MUTED_TEXT_CONTRAST),
+    "text-faint": readableMix(text, surface, amount.faint, backgrounds, FAINT_TEXT_CONTRAST),
     accent,
     "accent-soft": mix(surface, accent, amount.accentSoft),
     "accent-fg": mostReadable(accent, [surface, text]),
@@ -207,8 +211,8 @@ const PAPER_LIGHT: ThemeColors = {
   border: "#dddcd6",
   "border-strong": "#bab9b1",
   text: "#1b1b19",
-  "text-muted": "#6b6b66",
-  "text-faint": "#9b9b94",
+  "text-muted": "#686863",
+  "text-faint": "#85857f",
   accent: "#2d4bd1",
   "accent-soft": "#e6eafc",
   "accent-fg": "#ffffff",
@@ -238,7 +242,7 @@ const PAPER_DARK: ThemeColors = {
   "border-strong": "#45454a",
   text: "#ebebe8",
   "text-muted": "#9a9a97",
-  "text-faint": "#66666a",
+  "text-faint": "#6f6f73",
   accent: "#8fa3ff",
   "accent-soft": "#232a4d",
   "accent-fg": "#0f1330",
