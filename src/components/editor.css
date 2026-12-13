@@ -236,6 +236,24 @@
   text-underline-offset: 3px;
 }
 
+.editor-host[data-editor-mode="preview"] .cm-tag {
+  border-radius: 999px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  padding: 0.05em 0.45em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.editor-host[data-readonly="true"] .cm-tag {
+  cursor: pointer;
+}
+
+.editor-host[data-readonly="true"] .cm-tag:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
 .editor-host .cm-live-quote {
   border-left: 2px solid var(--color-border-strong);
   padding: 0 2.25rem 0 1.25rem;

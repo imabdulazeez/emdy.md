@@ -31,6 +31,7 @@ import {
   useLibraryDirectory,
 } from "~/state/library";
 import { resetNavigationState, view } from "~/state/navigation";
+import { resetTagState, setTagFilter, tagFilter, tagTree } from "~/state/tags";
 import { outlineDocumentId, resetStatsState } from "~/state/stats";
 import { deletedNotice, moveToTrash, resetTrashState, undoDelete } from "~/state/trash";
 import { BUILT_IN_THEMES, DEFAULT_THEME } from "~/lib/themes/palettes";
@@ -102,6 +103,7 @@ afterEach(() => {
   resetThemeDraft();
   resetUiState();
   resetStatsState();
+  resetTagState();
   resetCursorState();
   resetEditorApiState();
   resetWorkspaceState();
@@ -350,6 +352,15 @@ describe("AppShell", () => {
     expect(await screen.findByRole("button", { name: "Heading" })).toBeInTheDocument();
   });
 
+  it("indexes the library's tags when idle and lists them in the sidebar", async () => {
+    await mount();
+    flush(() => setDocText("# Heading\n\nbody #fresh-tag"));
+    await waitFor(() => expect(tagTree().map((node) => node.key)).toContain("fresh-tag"));
+    expect(
+      await screen.findByRole("button", { name: "#fresh-tag, 1 document" }),
+    ).toBeInTheDocument();
+  });
+
   it("switches layouts with keyboard shortcuts", async () => {
     const user = userEvent.setup();
     await mount();
@@ -586,6 +597,16 @@ describe("AppShell", () => {
     expect(documents()).toHaveLength(before);
     await user.keyboard("{Control>}n{/Control}");
     expect(documents()).toHaveLength(before + 1);
+  });
+
+  it("clears the tag filter when the shortcut creates a document", async () => {
+    const user = userEvent.setup();
+    await mount();
+    flush(() => setTagFilter("work"));
+    const before = documents().length;
+    await user.keyboard("{Control>}{Alt>}n{/Alt}{/Control}");
+    expect(documents()).toHaveLength(before + 1);
+    expect(tagFilter()).toBeNull();
   });
 
   it("creates the first document with Mod-Alt-N from the welcome sheet", async () => {

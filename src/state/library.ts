@@ -39,6 +39,7 @@ import {
   resetOpenedFileState,
   saveOpenedFile,
 } from "./opened-files";
+import { clearTagFilter } from "./tags";
 import { forgetPosition, isPinned, pinDocument, unpinDocument } from "./workspace";
 
 export type LibraryStatus =
@@ -152,6 +153,7 @@ export async function reopenLibrary(): Promise<void> {
   library = null;
   resetLinkState();
   resetOpenedFileState();
+  clearTagFilter();
   setTrash([]);
   tracked = new Map();
   departing.clear();

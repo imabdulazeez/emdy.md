@@ -31,7 +31,12 @@ import {
   shortcutKeys,
   type ShortcutId,
 } from "~/lib/shortcuts";
-import { composerCompletion, type MentionSource, type SlashCommand } from "./composer";
+import {
+  composerCompletion,
+  type MentionSource,
+  type SlashCommand,
+  type TagSource,
+} from "./composer";
 import { tableGridEditor } from "./table-editor";
 import {
   continueTaskList,
@@ -49,6 +54,7 @@ export interface EditorHooks {
   onDocChanged?: (view: EditorView) => void;
   onSelectionChanged?: (view: EditorView) => void;
   mentions?: MentionSource;
+  tags?: TagSource;
   describedBy?: string;
 }
 
@@ -148,7 +154,11 @@ export function createEditorExtensions(hooks: EditorHooks = {}): Extension[] {
     autoPair,
     tableGridEditor,
     search({ top: true }),
-    composerCompletion({ mentions: hooks.mentions, commands: slashCommands() }),
+    composerCompletion({
+      mentions: hooks.mentions,
+      tags: hooks.tags,
+      commands: slashCommands(),
+    }),
     keymap.of(editorKeymap),
     EditorView.contentAttributes.of({
       "aria-label": "Markdown editor",

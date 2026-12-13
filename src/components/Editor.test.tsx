@@ -23,7 +23,8 @@ import { editorApi, resetEditorApiState } from "~/state/editor-api";
 import { activeFormats, resetFormattingState } from "~/state/formatting";
 import { resetRulersState, setShowRulers } from "~/state/rulers";
 import { outline, outlineDocumentId, resetStatsState } from "~/state/stats";
-import { editorFocusRequested, requestEditorFocus, resetUiState } from "~/state/ui";
+import { indexTags, resetTagState, tagFilter } from "~/state/tags";
+import { editorFocusRequested, requestEditorFocus, resetUiState, sidebarOpen } from "~/state/ui";
 import {
   anchoredLine,
   anchorViewportLine,
@@ -46,6 +47,7 @@ afterEach(() => {
   resetViewportState();
   resetWorkspaceState();
   resetUiState();
+  resetTagState();
   vi.useRealTimers();
 });
 
@@ -90,6 +92,35 @@ describe("Editor", () => {
     ).toBe(false);
     expect(viewOf().state.doc.toString()).toBe(text);
     expect(screen.queryByText("Start writing…")).toBeNull();
+  });
+
+  it("shows tags in the preview and filters the sidebar by a clicked tag", async () => {
+    const user = userEvent.setup();
+    flush(() => setDocText("Plan for #Work today"));
+    render(() => <Editor mode="reader" />);
+    const tag = within(screen.getByRole("document", { name: "Preview" })).getByRole("button", {
+      name: "#Work",
+    });
+    expect(tag).toHaveClass("cm-tag");
+    await user.click(tag);
+    expect(tagFilter()).toBe("work");
+    expect(sidebarOpen()).toBe(true);
+  });
+
+  it("offers library tags in the composer", async () => {
+    flush(() => indexTags([{ id: "other1", text: "#roadmap" }]));
+    flush(() => setDocText("Next #road"));
+    render(() => <Editor />);
+    const view = viewOf();
+    view.dispatch({ selection: { anchor: view.state.doc.length } });
+    view.focus();
+    view.dispatch({
+      changes: { from: view.state.doc.length, insert: "m" },
+      userEvent: "input.type",
+    });
+    await waitFor(() =>
+      expect(document.querySelector(".cm-tooltip-autocomplete")).toHaveTextContent("#roadmap"),
+    );
   });
 
   it("mounts CodeMirror with visible Markdown syntax", () => {
