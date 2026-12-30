@@ -76,7 +76,7 @@ On Ubuntu 23.10 and later, install the `.deb`. Those releases restrict the unpri
 Everything happens on your device. In the browser, documents live in the [Origin Private File System](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system) and settings live in local storage; in the desktop app, documents live in your documents folder. After it loads, the app makes no network requests except to show an image a document embeds by URL, and document routes use the URL fragment, so the host only ever sees a request for `/`. The desktop app blocks every other request outright.
 
 > [!NOTE]
-> Browser storage belongs to one browser on one site. To move your documents, use **Export all documents** and **Import documents** in settings. The same export moves them between the browser and the desktop app.
+> Browser storage belongs to one browser on one site. To move your documents, use **Export as emdy archive (.json)** or **Export as Markdown (.zip)** and **Import documents** in settings. Either export also moves them between the browser and the desktop app. Import also accepts plain `.md` and `.markdown` files and zips of them.
 
 ## 🛠️ Development
 

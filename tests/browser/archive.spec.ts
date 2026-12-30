@@ -66,7 +66,7 @@ test("export downloads every document as JSON and import adds only what is missi
   await sidebar.getByRole("button", { name: "Settings", exact: true }).click();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    settings.getByRole("button", { name: "Export all documents", exact: true }).click(),
+    settings.getByRole("button", { name: "Export as emdy archive (.json)", exact: true }).click(),
   ]);
   expect(download.suggestedFilename()).toMatch(/^emdy-\d{4}-\d{2}-\d{2}\.json$/);
   const path = await download.path();

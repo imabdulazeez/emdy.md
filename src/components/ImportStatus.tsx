@@ -1,7 +1,12 @@
 import { onSettled, Show } from "solid-js";
 import { describeImport } from "~/lib/storage/archive";
 import { cn } from "~/lib/utils";
-import { dismissImportStatus, importStatus, type ImportStatus as Outcome } from "~/state/library";
+import {
+  dismissImportStatus,
+  importStatus,
+  resetImportStatus,
+  type ImportStatus as Outcome,
+} from "~/state/library";
 import { Icon } from "./icons";
 
 export interface ImportStatusProps {
@@ -16,8 +21,8 @@ export function describeOutcome(outcome: Outcome): string {
 
 export default function ImportStatus(props: ImportStatusProps) {
   onSettled(() => {
-    dismissImportStatus();
-    return dismissImportStatus;
+    resetImportStatus();
+    return resetImportStatus;
   });
 
   return (
