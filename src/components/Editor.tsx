@@ -7,7 +7,7 @@ import {
   type StateCommand,
 } from "@codemirror/state";
 import { EditorView, placeholder } from "@codemirror/view";
-import { createEffect, createMemo, onSettled, untrack } from "solid-js";
+import { createEffect, createMemo, createUniqueId, onSettled, untrack } from "solid-js";
 import { runWhenIdle } from "~/lib/debounce";
 import { createEditorExtensions } from "~/lib/editor/extensions";
 import { getActiveFormats } from "~/lib/editor/format-state";
@@ -15,6 +15,7 @@ import { livePreview } from "~/lib/editor/live-preview";
 import { readOutline } from "~/lib/editor/outline";
 import { followLinks, readOnlyPreview } from "~/lib/editor/follow-links";
 import { tableCopyHandler } from "~/lib/editor/table-copy";
+import { documentTags } from "~/lib/editor/tags";
 import { previewRulers, sourceRulers } from "~/lib/editor/rulers";
 import { createEditorSession, type EditorSession } from "~/lib/editor/session";
 import {
@@ -43,6 +44,7 @@ import { followLink, mentionSource } from "~/state/links";
 import { isEditable, isLivePreview, type LayoutMode } from "~/state/layout";
 import { showRulers } from "~/state/rulers";
 import { setOutline } from "~/state/stats";
+import { showTag, tagSuggestions } from "~/state/tags";
 import { editorFocusRequested, takeEditorFocusRequest } from "~/state/ui";
 import {
   anchoredLine,
@@ -74,6 +76,7 @@ export default function SourceEditor(props: EditorProps) {
   const copyMenu = createTableCopyMenu();
   const presentation = new Compartment();
   const gutter = new Compartment();
+  const hintId = `editor-mode-hint-${createUniqueId()}`;
   const mode = () => props.mode ?? "editor";
   const documentId = () => props.documentId ?? activeDocumentId();
   const isActive = () => props.active ?? true;
@@ -228,7 +231,10 @@ export default function SourceEditor(props: EditorProps) {
             recordSelection(v.state);
           },
           mentions: mentionSource,
+          tags: tagSuggestions,
+          describedBy: hintId,
         }),
+        documentTags(showTag),
         tableCopyHandler.of(copyMenu.open),
         EditorView.updateListener.of((update) => {
           if (update.heightChanged && !update.docChanged) keepAnchoredLine(update.view);
@@ -425,7 +431,7 @@ export default function SourceEditor(props: EditorProps) {
 
   return (
     <section class="editor-workspace flex h-full min-h-0 flex-col" aria-label="Markdown workspace">
-      <p id="editor-mode-hint" class="sr-only">
+      <p id={hintId} class="sr-only">
         {isReadOnly()
           ? "Read-only preview. The document cannot be changed here."
           : isPreview()

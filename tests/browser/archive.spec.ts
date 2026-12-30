@@ -22,7 +22,7 @@ test("a fresh library shows the welcome sheet until the first document, and agai
   await welcome.getByRole("button", { name: "New document", exact: true }).click();
   await expect(editor).toBeVisible();
   await expect(editor).toBeFocused();
-  await expect(page.getByRole("textbox", { name: "Document title", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Document title", exact: true })).toHaveCount(0);
   await expect(welcome).toHaveCount(0);
   await expect(page).toHaveURL(/#\/d\/untitled-[a-z0-9]{6}$/);
   await page.keyboard.type("# First words");

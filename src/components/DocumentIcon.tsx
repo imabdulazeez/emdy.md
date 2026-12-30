@@ -95,7 +95,7 @@ export default function DocumentIcon(props: DocumentIconProps) {
       aria-hidden="true"
       data-document-icon={props.icon ? props.icon.kind : "automatic"}
       class={cn(
-        "inline-flex size-4 shrink-0 items-center justify-center leading-none [container-type:size]",
+        "inline-flex size-4 shrink-0 items-center justify-center leading-none @container-size",
         props.class,
       )}
     >
@@ -104,7 +104,7 @@ export default function DocumentIcon(props: DocumentIconProps) {
           {(icon) => <Monogram text={icon().text} color={icon().color} />}
         </Match>
         <Match when={pick(view(), "emoji")}>
-          {(icon) => <span class="text-[length:84cqh] leading-none">{icon().emoji}</span>}
+          {(icon) => <span class="text-[84cqh] leading-none">{icon().emoji}</span>}
         </Match>
         <Match when={pick(view(), "lucide")}>
           {(icon) => (
