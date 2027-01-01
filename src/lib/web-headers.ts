@@ -1,5 +1,7 @@
 import type { Plugin } from "vite-plus";
 import { contentSecurityPolicy, inlineScriptHashes } from "../../desktop/html";
+import { MANIFEST_FILE } from "./pwa/manifest";
+import { SERVICE_WORKER_FILE } from "./pwa/service-worker";
 
 export const HEADERS_FILE = "_headers";
 
@@ -25,6 +27,7 @@ export const DENIED_FEATURES = [
 ] as const;
 
 export const IMMUTABLE_ASSETS = "public, max-age=31536000, immutable";
+export const REVALIDATE = "no-cache";
 
 export function webContentSecurityPolicy(html: string): string {
   return contentSecurityPolicy(inlineScriptHashes(html), WEB_ONLY_DIRECTIVES);
@@ -45,6 +48,13 @@ export function webHeaders(html: string): string {
     "",
     "/assets/*",
     `  Cache-Control: ${IMMUTABLE_ASSETS}`,
+    "",
+    `/${SERVICE_WORKER_FILE}`,
+    `  Cache-Control: ${REVALIDATE}`,
+    "",
+    `/${MANIFEST_FILE}`,
+    "  Content-Type: application/manifest+json; charset=utf-8",
+    `  Cache-Control: ${REVALIDATE}`,
     "",
   ].join("\n");
 }

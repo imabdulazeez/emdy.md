@@ -7,6 +7,7 @@ import { electronDevPlugin } from "./desktop/dev-plugin";
 import { desktopHtmlPlugin } from "./desktop/html";
 import { markdownHtmlStubPlugin } from "./src/lib/editor/html-stub-plugin";
 import { lucideGroupsPlugin } from "./src/lib/lucide-groups";
+import { pwaPlugin } from "./src/lib/pwa/plugin";
 import { firstPaintThemesPlugin } from "./src/lib/themes/first-paint";
 import { webHeadersPlugin } from "./src/lib/web-headers";
 
@@ -69,7 +70,7 @@ export default defineConfig(({ mode }) => {
       firstPaintThemesPlugin(),
       ...(isDesktop
         ? [desktopHtmlPlugin(), electronDevPlugin({ main: `${DESKTOP_APP}/main.mjs` })]
-        : [webHeadersPlugin()]),
+        : [pwaPlugin(), webHeadersPlugin()]),
     ]),
   };
 });

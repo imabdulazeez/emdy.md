@@ -76,6 +76,14 @@ describe("webHeaders", () => {
     expect(headers).toContain(`  Permissions-Policy: ${permissionsPolicy()}\n`);
     expect(headers).toContain("/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n");
   });
+
+  it("makes the service worker and manifest revalidate", () => {
+    const headers = webHeaders(builtHtml);
+    expect(headers).toContain("\n/sw.js\n  Cache-Control: no-cache\n");
+    expect(headers).toContain(
+      "\n/manifest.webmanifest\n  Content-Type: application/manifest+json; charset=utf-8\n  Cache-Control: no-cache\n",
+    );
+  });
 });
 
 describe("webHeadersPlugin", () => {
