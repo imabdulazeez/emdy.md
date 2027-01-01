@@ -305,6 +305,38 @@ test("undo replace from the notice restores every affected document", async ({ p
   });
 });
 
+test("the replace and delete notices stack without covering each other", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await seedLibrary(page, [RECIPES, SHOPPING, GARDEN]);
+  await replaceAcrossLibrary(page, "tomato", "pepper");
+  const replaced = page.getByTestId("undo-notice").getByText("Replaced 4 matches in 3 documents");
+  await expect(replaced).toBeVisible();
+  await replaced.hover();
+
+  const row = page
+    .getByRole("list", { name: "Documents", exact: true })
+    .getByRole("button", { name: "Garden", exact: true });
+  await row.focus();
+  await page.keyboard.press("Shift+F10");
+  await expect(page.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page
+    .getByRole("group", { name: "Delete Garden?", exact: true })
+    .getByRole("button", { name: "Delete", exact: true })
+    .press("Enter");
+
+  const undoReplace = page.getByTestId("undo-notice").getByRole("button", { name: "Undo" });
+  const undoDelete = page.getByTestId("undo-delete").getByRole("button", { name: "Undo" });
+  await expect(undoReplace).toBeVisible();
+  await expect(undoDelete).toBeVisible();
+  const upper = (await undoReplace.boundingBox())!;
+  const lower = (await undoDelete.boundingBox())!;
+  expect(upper.y + upper.height).toBeLessThanOrEqual(lower.y);
+  await undoDelete.click();
+  await expect(row).toBeVisible();
+});
+
 test("searching, jumping, and replacing across the library send nothing over the network", async ({
   page,
   requests,

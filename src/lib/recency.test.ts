@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
+  formatDeleted,
   formatEdited,
   formatEditedStamp,
+  formatRelative,
   groupByRecency,
   recencyGroup,
   RECENCY_LABELS,
@@ -119,6 +121,20 @@ describe("sameSections", () => {
     expect(
       sameSections([today], [{ group: "yesterday", label: "Yesterday", items: ["a", "b"] }], same),
     ).toBe(false);
+  });
+});
+
+describe("formatRelative", () => {
+  it("describes a moment relative to now without a verb", () => {
+    expect(formatRelative(now, now)).toBe("just now");
+    expect(formatRelative(now - 5 * 60_000, now)).toBe("5m ago");
+    expect(formatRelative(at(2026, 3, 17, 9, 0), now)).toBe("yesterday");
+    expect(formatRelative(at(2026, 3, 2), now)).toBe("Mar 2");
+  });
+
+  it("describes when a document was deleted", () => {
+    expect(formatDeleted(now - 2 * 60_000, now)).toBe("Deleted 2m ago");
+    expect(formatDeleted(at(2025, 12, 1), now)).toBe("Deleted Dec 1, 2025");
   });
 });
 

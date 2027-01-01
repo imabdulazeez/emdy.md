@@ -59,7 +59,10 @@ describe("TitleBar", () => {
   it("shows the title, mode toggle, formatting, and focus control", () => {
     mount();
     expect(screen.getByRole("banner", { name: "Toolbar" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /sidebar/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Hide sidebar" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
     expect(screen.getByRole("button", { name: /Document title/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "View: Raw Markdown" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Text formatting" })).toBeInTheDocument();

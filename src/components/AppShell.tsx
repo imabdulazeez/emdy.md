@@ -3,7 +3,6 @@ import { runWhenIdle } from "~/lib/debounce";
 import { desktopBridge } from "~/lib/desktop/bridge";
 import { hasOpenComposerMenu } from "~/lib/editor/composer";
 import { matchesMediaQuery, MOBILE_MEDIA_QUERY } from "~/lib/media";
-import { getRenderClient } from "~/lib/preview/render-client";
 import { startPersistenceSync } from "~/lib/storage/persisted";
 import {
   handleGlobalShortcut,
@@ -15,7 +14,7 @@ import {
 import { pageTitle } from "~/lib/title";
 import { holdTransitions } from "~/lib/transitions";
 import { startDesktopSync } from "~/state/desktop";
-import { createDocument, docText, hasDocuments, title } from "~/state/document";
+import { createDocument, docText, documents, hasDocuments, title } from "~/state/document";
 import { layoutMode, setLayoutMode } from "~/state/layout";
 import {
   currentLibrary,
@@ -26,11 +25,19 @@ import {
 } from "~/state/library";
 import { closeSettings, startHistorySync, toggleSettings, view } from "~/state/navigation";
 import { updateStatsFromText } from "~/state/stats";
+import { clearTagFilter, indexTags } from "~/state/tags";
 import { cn } from "~/lib/utils";
 import { closeSplit, isSplit, switchPane } from "~/state/split";
+import { peekSidebarCollapsed, setSidebarCollapsed, sidebarCollapsed } from "~/state/workspace";
 import { applyTheme, watchSystemTheme } from "~/state/theme";
 import { displayedAppearance, displayedColors } from "~/state/theme-draft";
-import { applyFontAttribute, documentFont } from "~/state/typography";
+import {
+  applyFontAttribute,
+  applyReadingAttributes,
+  documentFont,
+  readingWidth,
+  textSize,
+} from "~/state/typography";
 import {
   focusMode,
   requestEditorFocus,
@@ -50,6 +57,8 @@ import DocumentStatus from "./DocumentStatus";
 import EditorPanes from "./EditorPanes";
 import EmptyLibrary from "./EmptyLibrary";
 import ExitFocusButton from "./ExitFocusButton";
+import FileDrop from "./FileDrop";
+import ImportStatus from "./ImportStatus";
 import LibraryGate from "./LibraryGate";
 import Outline from "./Outline";
 import SettingsPage from "./SettingsPage";
@@ -57,7 +66,8 @@ import ShortcutsPanel from "./ShortcutsPanel";
 import TitleBar from "./TitleBar";
 import UndoNoticeToast from "./UndoNoticeToast";
 import StorageError from "./StorageError";
-import { SidebarInset, SidebarProvider } from "./ui/sidebar";
+import UndoDeleteToast from "./UndoDeleteToast";
+import { SIDEBAR_ID, SidebarInset, SidebarProvider } from "./ui/sidebar";
 
 function Workspace() {
   return (
@@ -83,9 +93,22 @@ function Workspace() {
         <Show when={focusMode()}>
           <ExitFocusButton class={cn("absolute top-3 right-3 size-8", isSplit() && "md:hidden")} />
         </Show>
+        <ImportStatus class="absolute bottom-12 left-1/2 z-20 w-max max-w-[calc(100%-2rem)] -translate-x-1/2 shadow-pop" />
       </main>
     </>
   );
+}
+
+function collapseSidebar(collapsed: boolean): void {
+  const panel = document.getElementById(SIDEBAR_ID);
+  const focusInside = collapsed && panel !== null && panel.contains(document.activeElement);
+  setSidebarCollapsed(collapsed);
+  if (!focusInside) return;
+  if (view() === "document" && hasDocuments()) {
+    requestPaneFocus();
+    return;
+  }
+  document.querySelector<HTMLElement>('[data-sidebar="trigger"]')?.focus();
 }
 
 function Session() {
@@ -110,7 +133,6 @@ export default function AppShell() {
 
   onSettled(() => {
     if (!currentLibrary()) void startLibrary();
-    const cancelRenderWarmup = runWhenIdle(() => void getRenderClient());
     const stopPersistence = startPersistenceSync(window);
     const stopDesktopSync = startDesktopSync();
     const stopThemeWatch = watchSystemTheme(window);
@@ -120,6 +142,7 @@ export default function AppShell() {
       setLayout: setLayoutMode,
       toggleSidebar: () => {
         if (matchesMediaQuery(MOBILE_MEDIA_QUERY)) toggleSidebar();
+        else collapseSidebar(!peekSidebarCollapsed());
       },
       toggleFocusMode,
       toggleShortcuts,
@@ -128,12 +151,14 @@ export default function AppShell() {
         setShortcutsOpen(false);
         setFocusMode(false);
         if (matchesMediaQuery(MOBILE_MEDIA_QUERY)) setSidebarOpen(true);
+        else setSidebarCollapsed(false);
         requestSearch();
       },
       createDocument: () => {
         if (libraryStatus().kind !== "ready") return;
         setShortcutsOpen(false);
         closeSettings();
+        clearTagFilter();
         createDocument();
         requestEditorFocus();
       },
@@ -155,6 +180,7 @@ export default function AppShell() {
           setShortcutsOpen(false);
           return;
         }
+        if (event.target instanceof Element && event.target.closest("[data-owns-escape]")) return;
         if (view() === "settings") {
           event.preventDefault();
           closeSettings();
@@ -176,7 +202,6 @@ export default function AppShell() {
     });
 
     return () => {
-      cancelRenderWarmup();
       stopPersistence();
       stopDesktopSync();
       stopThemeWatch();
@@ -200,6 +225,11 @@ export default function AppShell() {
   createEffect(documentFont, (font) => applyFontAttribute(font));
 
   createEffect(
+    () => ({ width: readingWidth(), size: textSize() }),
+    ({ width, size }) => applyReadingAttributes(width, size),
+  );
+
+  createEffect(
     () => {
       if (libraryStatus().kind !== "ready") return pageTitle(null);
       if (view() === "settings") return pageTitle("Settings");
@@ -215,10 +245,14 @@ export default function AppShell() {
     return cancel;
   });
 
+  createEffect(documents, (list) => runWhenIdle(() => indexTags(list)));
+
   return (
     <SidebarProvider
       open={sidebarOpen()}
       onOpenChange={setSidebarOpen}
+      collapsed={sidebarCollapsed()}
+      onCollapsedChange={collapseSidebar}
       class="bg-canvas text-text"
       data-focus-mode={focusMode() ? "true" : undefined}
     >
@@ -226,11 +260,14 @@ export default function AppShell() {
         <AppSidebar />
       </Show>
       <SidebarInset
-        class="p-2 pl-0 max-md:p-0 [[data-focus-mode]_&]:p-0"
+        class={cn(
+          "p-2 transition-[padding-left] duration-180 ease-out-quick max-md:p-0 in-data-focus-mode:p-0 in-data-focus-mode:transition-none",
+          !sidebarCollapsed() && "pl-0",
+        )}
         data-testid="document-inset"
       >
         <div
-          class="sheet flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-md:rounded-none max-md:border-0 max-md:shadow-none [[data-focus-mode]_&]:rounded-none [[data-focus-mode]_&]:border-0 [[data-focus-mode]_&]:shadow-none"
+          class="sheet flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-md:rounded-none max-md:border-0 max-md:shadow-none in-data-focus-mode:rounded-none in-data-focus-mode:border-0 in-data-focus-mode:shadow-none"
           data-testid="document-sheet"
         >
           <StorageError />
@@ -242,7 +279,11 @@ export default function AppShell() {
         </div>
       </SidebarInset>
       <ShortcutsPanel />
-      <UndoNoticeToast />
+      <FileDrop />
+      <div class="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col">
+        <UndoNoticeToast />
+        <UndoDeleteToast />
+      </div>
     </SidebarProvider>
   );
 }

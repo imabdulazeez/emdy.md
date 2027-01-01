@@ -52,6 +52,7 @@ export interface ReconcileOptions {
   readAll?: boolean;
   dirty?: ReadonlySet<string>;
   previousText?: (id: string) => string | undefined;
+  reserved?: Iterable<string>;
 }
 
 const isCount = (value: unknown): value is number =>
@@ -141,7 +142,7 @@ export async function reconcile(
   files: readonly FileInfo[],
   options: ReconcileOptions,
 ): Promise<Reconciliation> {
-  const { read, now, readAll = false, dirty, previousText } = options;
+  const { read, now, readAll = false, dirty, previousText, reserved = [] } = options;
   const byFile = new Map(previous.map((entry) => [entry.file, entry]));
   const byId = new Map(previous.map((entry) => [entry.id, entry]));
   const markdown = [...files].filter((file) => isMarkdownFile(file.name));
@@ -209,7 +210,7 @@ export async function reconcile(
     renameCandidates.set(entry.hash, list);
   }
 
-  const taken = new Set(byId.keys());
+  const taken = new Set([...byId.keys(), ...reserved]);
   for (const { file, text, hash } of unmatched) {
     changed = true;
     const renamed = renameCandidates.get(hash)?.shift();

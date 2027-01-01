@@ -4,6 +4,28 @@
 
 .sidebar-root {
   width: var(--sidebar-width);
+  transition:
+    width 180ms var(--ease-out-quick),
+    visibility 0s;
+}
+
+.sidebar-root[data-state="collapsed"] {
+  width: 0;
+  visibility: hidden;
+  transition:
+    width 180ms var(--ease-out-quick),
+    visibility 0s 180ms;
+}
+
+.sidebar-body {
+  width: var(--sidebar-width);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-root,
+  .sidebar-root[data-state="collapsed"] {
+    transition: none;
+  }
 }
 
 .sidebar-mobile {

@@ -1,7 +1,8 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import type { StagedWriteFs } from "./atomic-write";
 import {
   defaultLibraryFolder,
   describeLocation,
@@ -62,6 +63,37 @@ describe("desktop config file", () => {
     await writeDesktopConfig(file, { libraryFolder: "/Volumes/Notes" });
     expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ libraryFolder: "/Volumes/Notes" });
     expect(await readDesktopConfig(file, fallback)).toEqual({ libraryFolder: "/Volumes/Notes" });
+  });
+
+  it("writes through a uniquely named staging file and leaves none behind", async () => {
+    const file = join(dir, "desktop.json");
+    await Promise.all([
+      writeDesktopConfig(file, { libraryFolder: "/Volumes/A" }),
+      writeDesktopConfig(file, { libraryFolder: "/Volumes/B" }),
+    ]);
+    expect(["/Volumes/A", "/Volumes/B"]).toContain(
+      (await readDesktopConfig(file, fallback)).libraryFolder,
+    );
+    expect(await readdir(dir)).toEqual(["desktop.json"]);
+  });
+
+  it("keeps the previous config intact when the write fails", async () => {
+    const file = join(dir, "desktop.json");
+    await writeDesktopConfig(file, { libraryFolder: "/Volumes/Notes" });
+    const fs: StagedWriteFs = {
+      writeFile,
+      rm,
+      rename: () => Promise.reject(Object.assign(new Error("EBUSY"), { code: "EBUSY" })),
+    };
+    await expect(
+      writeDesktopConfig(
+        file,
+        { libraryFolder: "/Volumes/Other" },
+        { platform: "win32", wait: () => Promise.resolve(), fs },
+      ),
+    ).rejects.toMatchObject({ code: "EBUSY" });
+    expect(await readDesktopConfig(file, fallback)).toEqual({ libraryFolder: "/Volumes/Notes" });
+    expect(await readdir(dir)).toEqual(["desktop.json"]);
   });
 
   it("drops unknown fields when reading", async () => {

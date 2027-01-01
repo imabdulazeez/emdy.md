@@ -87,15 +87,23 @@ const monthDayYear = new Intl.DateTimeFormat("en-US", {
 });
 const fullStamp = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
 
+export function formatRelative(time: number, now: number): string {
+  const elapsed = now - time;
+  if (elapsed < MINUTE_MS) return "just now";
+  if (elapsed < HOUR_MS) return `${Math.floor(elapsed / MINUTE_MS)}m ago`;
+  const group = recencyGroup(time, now);
+  if (group === "today") return `${Math.floor(elapsed / HOUR_MS)}h ago`;
+  if (group === "yesterday") return "yesterday";
+  const sameYear = new Date(time).getFullYear() === new Date(now).getFullYear();
+  return (sameYear ? monthDay : monthDayYear).format(time);
+}
+
 export function formatEdited(modified: number, now: number): string {
-  const elapsed = now - modified;
-  if (elapsed < MINUTE_MS) return "Edited just now";
-  if (elapsed < HOUR_MS) return `Edited ${Math.floor(elapsed / MINUTE_MS)}m ago`;
-  const group = recencyGroup(modified, now);
-  if (group === "today") return `Edited ${Math.floor(elapsed / HOUR_MS)}h ago`;
-  if (group === "yesterday") return "Edited yesterday";
-  const sameYear = new Date(modified).getFullYear() === new Date(now).getFullYear();
-  return `Edited ${(sameYear ? monthDay : monthDayYear).format(modified)}`;
+  return `Edited ${formatRelative(modified, now)}`;
+}
+
+export function formatDeleted(deletedAt: number, now: number): string {
+  return `Deleted ${formatRelative(deletedAt, now)}`;
 }
 
 export function formatEditedStamp(modified: number): string {

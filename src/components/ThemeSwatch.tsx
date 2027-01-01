@@ -18,7 +18,7 @@ export default function ThemeSwatch(props: ThemeSwatchProps) {
   return (
     <div
       aria-hidden="true"
-      class="grid grid-cols-2 overflow-hidden rounded-[8px] border border-border"
+      class="grid grid-cols-2 overflow-hidden rounded-lg border border-border"
       data-testid="theme-swatch"
     >
       <For each={THEME_APPEARANCES}>

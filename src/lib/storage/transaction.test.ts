@@ -10,12 +10,65 @@ import {
   writeTransaction,
   type Transaction,
 } from "./transaction";
+import { openTrash, parseTrash, TRASH_FILE, trashItemFor } from "./trash";
 
 const transaction = (): Transaction => ({
   catalog: { version: 1, documents: [entryFor("abc123", "New.md", "New", "new", 3, 1, 1)] },
   writes: [{ file: "New.md", text: "new" }],
   removes: ["Old.md"],
   journals: [],
+});
+
+const trashed = trashItemFor({
+  id: "old001",
+  title: "Old",
+  file: "Old.md",
+  text: "old",
+  created: 1,
+  modified: 1,
+  deletedAt: 2,
+});
+
+const trashing = (): Transaction => ({
+  ...transaction(),
+  trash: { items: [trashed], writes: [{ file: "old001.md", text: "old" }], removes: [] },
+});
+
+describe("trash transactions", () => {
+  it("validates the trash manifest, its file contents, and removals", () => {
+    expect(isTransaction(trashing())).toBe(true);
+    for (const trash of [
+      null,
+      { items: [trashed], writes: [{ file: "old001.md", text: "changed" }], removes: [] },
+      { items: [trashed], writes: [{ file: "Old.md", text: "old" }], removes: [] },
+      { items: [trashed], writes: [], removes: ["old001.md"] },
+      { items: [trashed], writes: [], removes: ["../escape.md"] },
+      { items: [{ ...trashed, trashFile: "other1.md" }], writes: [], removes: [] },
+    ])
+      expect(isTransaction({ ...trashing(), trash })).toBe(false);
+  });
+
+  it("writes the trash copy before removing the document and replays idempotently", async () => {
+    const dir = createMemoryDirectory({ "Old.md": "old" });
+    const metadata = await dir.child(CATALOG_DIRECTORY);
+    await metadata.write(TRANSACTION_FILE, JSON.stringify(trashing()));
+    const bin = await openTrash(dir);
+    await bin.write("old001.md", "old");
+    await bin.write("stale1.md", "stale");
+    const write = vi.spyOn(bin, "write");
+    await recoverTransaction(dir);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledWith(TRASH_FILE, expect.any(String));
+    expect(dir.files()).toEqual({ "New.md": "new" });
+    expect(parseTrash(await bin.read(TRASH_FILE))).toEqual([trashed]);
+    await writeTransaction(dir, {
+      ...transaction(),
+      removes: [],
+      trash: { items: [], writes: [], removes: ["old001.md", "stale1.md", "gone01.md"] },
+    });
+    expect((await bin.list()).map((file) => file.name)).toEqual([TRASH_FILE]);
+    expect(parseTrash(await bin.read(TRASH_FILE))).toEqual([]);
+  });
 });
 
 describe("document transactions", () => {

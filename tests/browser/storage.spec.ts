@@ -21,7 +21,7 @@ test("documents are stored as Markdown files and survive a reload with their ide
   await page
     .getByRole("button", { name: "Document title: Untitled. Click to rename", exact: true })
     .click();
-  const titleField = page.getByRole("textbox", { name: "Document title", exact: true });
+  const titleField = page.getByRole("combobox", { name: "Document title", exact: true });
   await titleField.fill("Reload draft");
   await titleField.press("Enter");
   await editor.fill("# Reload draft\n\nThis draft is written to a real file.");
@@ -281,7 +281,7 @@ test("an interrupted rename and edit recovers its identity without an unload jou
   await page
     .getByRole("button", { name: "Document title: Welcome to emdy. Click to rename" })
     .click();
-  const title = page.getByRole("textbox", { name: "Document title", exact: true });
+  const title = page.getByRole("combobox", { name: "Document title", exact: true });
   await title.fill("Recovered rename");
   await title.press("Enter");
   await editor.fill("The renamed document's new content.");
@@ -492,7 +492,7 @@ test("the sidebar groups documents by their file timestamps and regroups them as
   await page
     .getByRole("button", { name: "Document title: Untitled. Click to rename", exact: true })
     .click();
-  const titleField = page.getByRole("textbox", { name: "Document title", exact: true });
+  const titleField = page.getByRole("combobox", { name: "Document title", exact: true });
   await titleField.fill("Dated draft");
   await titleField.press("Enter");
   await editor.fill("# Dated draft\n\nWritten today.");

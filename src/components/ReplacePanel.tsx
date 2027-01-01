@@ -277,6 +277,7 @@ export default function ReplacePanel(props: ReplacePanelProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        data-owns-escape
         class="popover flex max-h-[84vh] w-full max-w-2xl min-w-0 flex-col rounded-[14px] text-[13px] text-text"
         onKeyDown={onKeyDown}
       >

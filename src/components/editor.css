@@ -9,7 +9,7 @@
   background: transparent;
   color: var(--color-text);
   font-family: var(--font-mono);
-  font-size: 14px;
+  font-size: var(--text-raw, 14px);
   line-height: 1.8;
 }
 
@@ -234,6 +234,24 @@
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, var(--color-accent) 35%, transparent);
   text-underline-offset: 3px;
+}
+
+.editor-host[data-editor-mode="preview"] .cm-tag {
+  border-radius: 999px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  padding: 0.05em 0.45em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.editor-host[data-readonly="true"] .cm-tag {
+  cursor: pointer;
+}
+
+.editor-host[data-readonly="true"] .cm-tag:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
 }
 
 .editor-host .cm-live-quote {
@@ -677,7 +695,8 @@
     padding: 1.25rem 1.25rem 30vh;
   }
 
-  .editor-host[data-editor-mode="preview"] .cm-editor {
+  :root:not([data-text-size]) .editor-host[data-editor-mode="preview"] .cm-editor,
+  :root[data-text-size="default"] .editor-host[data-editor-mode="preview"] .cm-editor {
     font-size: 16px;
   }
 
@@ -812,7 +831,7 @@
   border: 0;
   opacity: 1;
   padding: 0.5rem 0.5rem 0.125rem;
-  color: var(--color-text-faint);
+  color: var(--color-text-muted);
   font-size: 11px;
 }
 
@@ -833,7 +852,7 @@
   font-family: var(--font-mono);
   font-size: 12px;
   font-style: normal;
-  color: var(--color-text-faint);
+  color: var(--color-text-muted);
   white-space: nowrap;
 }
 
