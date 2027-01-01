@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { flush } from "solid-js";
@@ -24,11 +24,20 @@ import {
 } from "~/state/document";
 import { resetEditorApiState } from "~/state/editor-api";
 import { layoutMode, resetLayoutState } from "~/state/layout";
-import { resetLibraryState, startLibrary, useLibraryDirectory } from "~/state/library";
+import {
+  flushLibrary,
+  resetLibraryState,
+  startLibrary,
+  useLibraryDirectory,
+} from "~/state/library";
 import { resetNavigationState, view } from "~/state/navigation";
 import { paletteOpen, resetPaletteState } from "~/state/palette";
 import { resetHeadingIndexState } from "~/state/palette-actions";
-import { resetStatsState } from "~/state/stats";
+import { resetPreferences } from "~/state/preferences";
+import { setReadingWidth, setTextSize } from "~/state/typography";
+import { resetTagState, setTagFilter, tagFilter, tagTree } from "~/state/tags";
+import { outlineDocumentId, resetStatsState } from "~/state/stats";
+import { deletedNotice, moveToTrash, resetTrashState, undoDelete } from "~/state/trash";
 import { BUILT_IN_THEMES, DEFAULT_THEME } from "~/lib/themes/palettes";
 import { resetThemeState, selectTheme, setThemePreference } from "~/state/theme";
 import {
@@ -52,7 +61,12 @@ import {
   isMacPlatform,
   keysFor,
 } from "~/lib/shortcuts";
-import { resetWorkspaceState, splitLayout } from "~/state/workspace";
+import {
+  resetWorkspaceState,
+  setSidebarCollapsed,
+  sidebarCollapsed,
+  splitLayout,
+} from "~/state/workspace";
 
 import { getRenderClient } from "~/lib/preview/render-client";
 vi.mock("~/lib/preview/render-client", () => ({
@@ -100,10 +114,14 @@ afterEach(() => {
   resetPaletteState();
   resetHeadingIndexState();
   resetStatsState();
+  resetTagState();
   resetCursorState();
   resetEditorApiState();
   resetWorkspaceState();
+  resetTrashState();
   delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.readingWidth;
+  delete document.documentElement.dataset.textSize;
   document.documentElement.removeAttribute("style");
   window.history.replaceState(null, "", "/");
   vi.restoreAllMocks();
@@ -154,7 +172,7 @@ describe("AppShell", () => {
     expect(await screen.findByRole("textbox", { name: "Markdown editor" })).toBeInTheDocument();
     expect(screen.queryByTestId("empty-library")).toBeNull();
     expect(documentLocation()).toBe(`/#/d/untitled-${activeDocumentId()}`);
-    expect(screen.queryByRole("textbox", { name: "Document title" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Document title" })).toBeNull();
     await waitFor(() =>
       expect(screen.getByRole("textbox", { name: "Markdown editor" })).toHaveFocus(),
     );
@@ -282,6 +300,22 @@ describe("AppShell", () => {
     expect(window.location.pathname).toBe("/");
   });
 
+  it("brings back the heading in the URL as soon as Undo reopens a deleted document", async () => {
+    await mount();
+    const doc = findDocument(activeDocumentId())!;
+    const href = documentHref(doc, { heading: "heading" });
+    await waitFor(() => expect(location()).toBe(href));
+    flush(() => moveToTrash(doc.id));
+    await flushLibrary();
+    const neighbor = activeDocumentId();
+    expect(neighbor).not.toBe(doc.id);
+    await waitFor(() => expect(outlineDocumentId()).toBe(neighbor));
+    expect(await undoDelete()).toBe(true);
+    flush();
+    expect(activeDocumentId()).toBe(doc.id);
+    expect(location()).toBe(href);
+  });
+
   it("opens a document from a stale slug and corrects the URL", async () => {
     const target = documents()[1];
     window.history.replaceState(null, "", `/?q=1#/d/old-name-${target.id}`);
@@ -296,7 +330,10 @@ describe("AppShell", () => {
     await mount();
     expect(screen.getByText("emdy")).toBeInTheDocument();
     expect(screen.getByRole("complementary", { name: "Sidebar" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /sidebar/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Hide sidebar" })).toHaveAttribute(
+      "aria-controls",
+      "app-sidebar",
+    );
     expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Outline" })).toBeInTheDocument();
     expect(screen.getByRole("main", { name: "Document" })).toContainElement(
@@ -318,6 +355,47 @@ describe("AppShell", () => {
     expect(screen.getByTestId("document-status").className).toMatch(/\babsolute\b/);
   });
 
+  it("imports Markdown files dropped on the editor instead of inserting their text", async () => {
+    await mount();
+    const editor = screen.getByRole("textbox", { name: "Markdown editor" });
+    const before = documents().length;
+    const transfer = {
+      files: [new File(["# Dropped\n\nfrom disk"], "Dropped note.md", { type: "text/markdown" })],
+      types: ["Files"],
+      dropEffect: "none",
+    };
+    const drag = (type: string) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "dataTransfer", { value: transfer });
+      editor.dispatchEvent(event);
+      flush();
+      return event;
+    };
+    drag("dragenter");
+    expect(screen.getByTestId("file-drop-overlay")).toHaveTextContent("Drop to import");
+    expect(drag("drop").defaultPrevented).toBe(true);
+    expect(screen.queryByTestId("file-drop-overlay")).toBeNull();
+    const main = screen.getByRole("main", { name: "Document" });
+    expect(await within(main).findByTestId("import-status")).toHaveTextContent(
+      "Imported 1 document.",
+    );
+    expect(documents()).toHaveLength(before + 1);
+    expect(libraryDirectory.files()["Dropped note.md"]).toBe("# Dropped\n\nfrom disk");
+    expect(editor).not.toHaveTextContent("from disk");
+  });
+
+  it("leaves file drops to the desktop app", async () => {
+    host[DESKTOP_BRIDGE_KEY] = createMemoryBridge(null);
+    await mount();
+    const event = new Event("dragenter", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", {
+      value: { files: [], types: ["Files"], dropEffect: "none" },
+    });
+    document.body.dispatchEvent(event);
+    flush();
+    expect(screen.queryByTestId("file-drop-overlay")).toBeNull();
+  });
+
   it("docks the outline to the left of the editor pane", async () => {
     await mount();
     const outline = screen.getByRole("navigation", { name: "Outline" });
@@ -329,6 +407,15 @@ describe("AppShell", () => {
     await mount();
     await waitFor(() => expect(screen.getByTestId("status-words-value")).toHaveTextContent("3"));
     expect(await screen.findByRole("button", { name: "Heading" })).toBeInTheDocument();
+  });
+
+  it("indexes the library's tags when idle and lists them in the sidebar", async () => {
+    await mount();
+    flush(() => setDocText("# Heading\n\nbody #fresh-tag"));
+    await waitFor(() => expect(tagTree().map((node) => node.key)).toContain("fresh-tag"));
+    expect(
+      await screen.findByRole("button", { name: "#fresh-tag, 1 document" }),
+    ).toBeInTheDocument();
   });
 
   it("switches layouts with keyboard shortcuts", async () => {
@@ -377,13 +464,113 @@ describe("AppShell", () => {
     );
   });
 
-  it("keeps the desktop sidebar in place when Mod-\\ is pressed", async () => {
+  it("collapses and reopens the wide sidebar with Mod-\\ and remembers it", async () => {
+    const user = userEvent.setup();
+    await mount();
+    const aside = screen.getByRole("complementary", { name: "Sidebar" });
+    const inset = screen.getByTestId("document-inset");
+    expect(inset).toHaveClass("pl-0");
+    await user.keyboard("{Control>}\\{/Control}");
+    expect(sidebarOpen()).toBe(false);
+    expect(sidebarCollapsed()).toBe(true);
+    expect(window.localStorage.getItem("emdy:workspace:sidebar-collapsed")).toBe("true");
+    expect(aside).toHaveAttribute("data-state", "collapsed");
+    expect(aside).toHaveAttribute("inert");
+    expect(inset).not.toHaveClass("pl-0");
+    expect(document.querySelector('[data-sidebar="provider"]')).toHaveAttribute(
+      "data-sidebar-collapsed",
+      "true",
+    );
+    const trigger = screen.getByRole("button", { name: "Show sidebar" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("dialog", { name: "Sidebar" })).toBeNull();
+
+    await user.keyboard("{Control>}\\{/Control}");
+    expect(sidebarCollapsed()).toBe(false);
+    expect(aside).toHaveAttribute("data-state", "expanded");
+    expect(aside).not.toHaveAttribute("inert");
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(trigger).toHaveAccessibleName("Hide sidebar");
+  });
+
+  it("collapses the wide sidebar from the toolbar button", async () => {
+    const user = userEvent.setup();
+    await mount();
+    await user.click(screen.getByRole("button", { name: "Hide sidebar" }));
+    expect(sidebarCollapsed()).toBe(true);
+    const trigger = screen.getByRole("button", { name: "Show sidebar" });
+    expect(trigger).toHaveFocus();
+    await user.click(trigger);
+    expect(sidebarCollapsed()).toBe(false);
+  });
+
+  it("starts with the wide sidebar collapsed when it was left collapsed", async () => {
+    flush(() => setSidebarCollapsed(true));
+    await mount();
+    expect(screen.getByRole("complementary", { name: "Sidebar", hidden: true })).toHaveAttribute(
+      "data-state",
+      "collapsed",
+    );
+    expect(screen.getByRole("button", { name: "Show sidebar" })).toBeInTheDocument();
+  });
+
+  it("moves focus to the editor when the sidebar collapses around it", async () => {
+    const user = userEvent.setup();
+    await mount();
+    const search = screen.getByRole("searchbox", { name: "Search documents" });
+    search.focus();
+    await user.keyboard("{Control>}\\{/Control}");
+    flush();
+    expect(sidebarCollapsed()).toBe(true);
+    await waitFor(() =>
+      expect(screen.getByTestId("editor").querySelector(".cm-content")).toHaveFocus(),
+    );
+  });
+
+  it("leaves focus in the editor when the sidebar opens", async () => {
+    const user = userEvent.setup();
+    flush(() => setSidebarCollapsed(true));
+    await mount();
+    const content = screen.getByTestId("editor").querySelector<HTMLElement>(".cm-content")!;
+    content.focus();
+    await user.keyboard("{Control>}\\{/Control}");
+    flush();
+    expect(sidebarCollapsed()).toBe(false);
+    expect(content).toHaveFocus();
+  });
+
+  it("moves focus to the sidebar button when the sidebar collapses on the settings page", async () => {
+    const user = userEvent.setup();
+    await mount();
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    screen.getByRole("searchbox", { name: "Search documents" }).focus();
+    await user.keyboard("{Control>}\\{/Control}");
+    flush();
+    expect(screen.getByRole("button", { name: "Show sidebar" })).toHaveFocus();
+  });
+
+  it("reopens the collapsed sidebar for document search", async () => {
+    const user = userEvent.setup();
+    flush(() => setSidebarCollapsed(true));
+    await mount();
+    await user.keyboard("{Control>}p{/Control}");
+    flush();
+    expect(sidebarCollapsed()).toBe(false);
+    await waitFor(() =>
+      expect(screen.getByRole("searchbox", { name: "Search documents" })).toHaveFocus(),
+    );
+  });
+
+  it("leaves the wide sidebar alone on narrow screens", async () => {
+    narrowViewport();
     const user = userEvent.setup();
     await mount();
     await user.keyboard("{Control>}\\{/Control}");
-    expect(sidebarOpen()).toBe(false);
-    expect(screen.getByRole("complementary", { name: "Sidebar" })).toBeInTheDocument();
-    expect(screen.queryByRole("dialog", { name: "Sidebar" })).toBeNull();
+    expect(sidebarCollapsed()).toBe(false);
+    expect(sidebarOpen()).toBe(true);
+    expect(document.querySelector('[data-sidebar="provider"]')).not.toHaveAttribute(
+      "data-sidebar-collapsed",
+    );
   });
 
   it("opens and shuts the sidebar drawer with Mod-\\ on narrow screens", async () => {
@@ -456,6 +643,35 @@ describe("AppShell", () => {
     expect(document.title).toBe("emdy · Private Markdown editor that runs in your browser");
   });
 
+  it("lets Escape cancel a trash confirmation or dismiss the undo notice without closing settings", async () => {
+    const user = userEvent.setup();
+    await mount();
+    flush(() => moveToTrash("readng"));
+    await flushLibrary();
+    await user.keyboard("{Control>},{/Control}");
+    expect(view()).toBe("settings");
+    const trash = screen.getByRole("region", { name: "Trash" });
+    await user.click(
+      within(trash).getByRole("button", { name: "Delete Reading list permanently" }),
+    );
+    const prompt = within(trash).getByRole("group", { name: "Delete Reading list permanently?" });
+    await waitFor(() =>
+      expect(within(prompt).getByRole("button", { name: "Delete" })).toHaveFocus(),
+    );
+    await user.keyboard("{Escape}");
+    expect(
+      within(trash).queryByRole("group", { name: "Delete Reading list permanently?" }),
+    ).toBeNull();
+    expect(view()).toBe("settings");
+    screen.getByRole("button", { name: "Undo" }).focus();
+    await user.keyboard("{Escape}");
+    expect(deletedNotice()).toBeNull();
+    expect(view()).toBe("settings");
+    within(trash).getByRole("button", { name: "Empty trash" }).focus();
+    await user.keyboard("{Escape}");
+    expect(view()).toBe("document");
+  });
+
   it("jumps to document search with Mod-P from focus mode", async () => {
     const user = userEvent.setup();
     await mount();
@@ -514,6 +730,12 @@ describe("AppShell", () => {
     flush();
     expect(documents()).toHaveLength(before + 1);
     expect(shortcutsOpen()).toBe(false);
+    flush(() => bridge.sendCommand("toggle-sidebar"));
+    flush();
+    expect(sidebarCollapsed()).toBe(true);
+    flush(() => bridge.sendCommand("toggle-sidebar"));
+    flush();
+    expect(sidebarCollapsed()).toBe(false);
     flush(() => bridge.sendCommand("settings"));
     flush();
     expect(view()).toBe("settings");
@@ -538,6 +760,16 @@ describe("AppShell", () => {
     expect(documents()).toHaveLength(before);
     await user.keyboard("{Control>}n{/Control}");
     expect(documents()).toHaveLength(before + 1);
+  });
+
+  it("clears the tag filter when the shortcut creates a document", async () => {
+    const user = userEvent.setup();
+    await mount();
+    flush(() => setTagFilter("work"));
+    const before = documents().length;
+    await user.keyboard("{Control>}{Alt>}n{/Alt}{/Control}");
+    expect(documents()).toHaveLength(before + 1);
+    expect(tagFilter()).toBeNull();
   });
 
   it("creates the first document with Mod-Alt-N from the welcome sheet", async () => {
@@ -653,11 +885,14 @@ describe("AppShell", () => {
     expect(focusMode()).toBe(false);
   });
 
-  it("starts the render worker once idle, so export works after going offline", async () => {
+  it("leaves the render worker to the export menu instead of starting it at startup", async () => {
     vi.mocked(getRenderClient).mockClear();
     await mount();
     expect(layoutMode()).toBe("editor");
-    await vi.waitFor(() => expect(getRenderClient).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(getRenderClient).not.toHaveBeenCalled();
+    fireEvent.focusIn(screen.getByRole("button", { name: "Export" }));
+    expect(getRenderClient).toHaveBeenCalledTimes(1);
   });
 
   it("lets Escape close an open @ or / menu without leaving focus mode", async () => {
@@ -778,6 +1013,22 @@ describe("AppShell", () => {
     expect(document.documentElement.dataset.theme).toBe("light");
     flush(() => setThemePreference("dark"));
     expect(document.documentElement.dataset.theme).toBe("dark");
+  });
+
+  it("applies the reading width and text size to the document element", async () => {
+    await mount();
+    const root = document.documentElement;
+    expect(root).toHaveAttribute("data-reading-width", "wide");
+    expect(root).toHaveAttribute("data-text-size", "default");
+    flush(() => {
+      setReadingWidth("medium");
+      setTextSize("large");
+    });
+    expect(root).toHaveAttribute("data-reading-width", "medium");
+    expect(root).toHaveAttribute("data-text-size", "large");
+    flush(() => resetPreferences());
+    expect(root).toHaveAttribute("data-reading-width", "wide");
+    expect(root).toHaveAttribute("data-text-size", "default");
   });
 
   it("holds CSS transitions until the library has opened", async () => {

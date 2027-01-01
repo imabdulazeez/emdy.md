@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, rename, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type {
@@ -18,7 +18,14 @@ import {
   titleFromFilename,
 } from "../src/lib/storage/filenames";
 import { hashText } from "../src/lib/storage/hash";
-import { describeFailure, errorCode, FolderFault, stagingName, writeStaged } from "./folder";
+import {
+  errorCode,
+  stagingName,
+  writeAtomically,
+  writeStaged,
+  type AtomicWriteOptions,
+} from "./atomic-write";
+import { describeFailure, FolderFault } from "./folder";
 
 export const OPENED_FILES_STORE = "opened-files.json";
 
@@ -98,11 +105,10 @@ export async function readOpenedFileEntries(file: string): Promise<OpenedFileEnt
 export async function writeOpenedFileEntries(
   file: string,
   entries: readonly OpenedFileEntry[],
+  options: AtomicWriteOptions = {},
 ): Promise<void> {
   await mkdir(dirname(file), { recursive: true });
-  const staged = `${file}.tmp`;
-  await writeFile(staged, `${JSON.stringify({ files: entries }, null, 2)}\n`, "utf8");
-  await rename(staged, file);
+  await writeAtomically(file, `${JSON.stringify({ files: entries }, null, 2)}\n`, options);
 }
 
 export function markdownPathsFromArgv(argv: readonly string[], cwd: string): string[] {
@@ -156,7 +162,7 @@ export function createOpenedFiles(options: OpenedFilesOptions): OpenedFiles {
     return next;
   };
 
-  const persist = () => writeOpenedFileEntries(options.store, entries);
+  const persist = () => writeOpenedFileEntries(options.store, entries, { platform });
 
   const mint = () => makeDocumentId([...entries.map((entry) => entry.id), ...taken]);
 
@@ -181,7 +187,11 @@ export function createOpenedFiles(options: OpenedFilesOptions): OpenedFiles {
 
   const write = async (path: string, text: string, mode?: number) => {
     options.onWrite?.(path);
-    await writeStaged(path, join(dirname(path), stagingName()), text, platform, mode);
+    await writeStaged(path, join(dirname(path), stagingName()), text, {
+      platform,
+      mode,
+      inPlaceFallback: true,
+    });
   };
 
   const settle = async <T>(subject: string, task: () => Promise<T>): Promise<FolderResult<T>> => {

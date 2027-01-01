@@ -109,7 +109,7 @@ describe("globalCommands", () => {
     );
   });
 
-  it("offers toggle sidebar only while the mobile sidebar is in use", () => {
+  it("offers toggle sidebar at every width, as its shortcut does", () => {
     resetCommandState();
     registerCommands(() => globalCommands(handlers()));
     let mobile = false;
@@ -118,7 +118,7 @@ describe("globalCommands", () => {
       vi.fn((query: string) => ({ matches: mobile && query === MOBILE_MEDIA_QUERY })),
     );
     try {
-      expect(ids(availableCommands())).not.toContain("toggle-sidebar");
+      expect(ids(availableCommands())).toContain("toggle-sidebar");
       mobile = true;
       expect(ids(availableCommands())).toContain("toggle-sidebar");
     } finally {

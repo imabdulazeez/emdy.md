@@ -12,7 +12,7 @@ test("document titles, ids, and headings never leave the address bar", async ({
   await page
     .getByRole("button", { name: "Document title: Untitled. Click to rename", exact: true })
     .click();
-  const titleField = page.getByRole("textbox", { name: "Document title", exact: true });
+  const titleField = page.getByRole("combobox", { name: "Document title", exact: true });
   await titleField.fill("Confidential Merger Memo");
   await titleField.press("Enter");
 
@@ -21,11 +21,13 @@ test("document titles, ids, and headings never leave the address bar", async ({
     24,
   );
   await editor.fill(
-    `## Deal Terms\n\n![Local logo](/logo.svg)\n\n${filler}## Payout Schedule\n\n${filler}`,
+    `## Deal Terms\n\n![Local logo](images/merger-terms.png)\n\n${filler}## Payout Schedule\n\n${filler}`,
   );
   await editor.press("ControlOrMeta+Home");
   await page.keyboard.press("ControlOrMeta+2");
-  await expect(page.getByRole("img", { name: "Local logo", exact: true })).toBeVisible();
+  await expect(
+    editor.locator(".cm-live-image-fallback").filter({ hasText: "Local logo" }),
+  ).toBeVisible();
 
   const outline = page.getByRole("navigation", { name: "Outline", exact: true });
   await outline.getByRole("button", { name: "Payout Schedule", exact: true }).click();

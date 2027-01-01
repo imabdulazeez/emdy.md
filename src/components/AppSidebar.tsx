@@ -16,7 +16,6 @@ import {
   activeDocumentId,
   createDocument,
   currentDocumentId,
-  deleteDocument,
   documents,
   openDocument,
   openInSplit,
@@ -31,6 +30,8 @@ import { libraryStatus } from "~/state/library";
 import { closeSettings, openSettings, view } from "~/state/navigation";
 import { isOpenedFile, openedFileIds } from "~/state/opened-files";
 import { showsInOtherPane } from "~/state/split";
+import { clearTagFilter, tagFilter, tagFilterLabel, taggedDocumentIds } from "~/state/tags";
+import { moveToTrash } from "~/state/trash";
 import {
   isPinned,
   otherFoldersCollapsed,
@@ -50,6 +51,7 @@ import { cn } from "~/lib/utils";
 import DocumentIcon from "./DocumentIcon";
 import DocumentIconPicker from "./DocumentIconPicker";
 import Logo from "./Logo";
+import SidebarTags, { TagFilterChip } from "./SidebarTags";
 import { Icon } from "./icons";
 import ThemeToggle from "./ThemeToggle";
 import {
@@ -120,7 +122,7 @@ function DocumentItem(props: DocumentItemProps) {
               aria-current={active() ? "page" : undefined}
               aria-label={props.doc.title}
               class={cn(
-                "h-9 rounded-[10px] px-3 data-[active=true]:shadow-none group-has-[[data-sidebar=menu-action]]/menu-item:pr-14",
+                "h-9 rounded-[10px] px-3 data-[active=true]:shadow-none group-has-data-[sidebar=menu-action]/menu-item:pr-14",
                 props.excerpt && "h-auto min-h-9 py-1.5",
               )}
               onClick={(event) => props.onOpen(props.doc.id, isSplitClick(event, mac))}
@@ -137,7 +139,7 @@ function DocumentItem(props: DocumentItemProps) {
                 {(excerpt) => (
                   <span class="flex min-w-0 flex-1 flex-col">
                     <span class="truncate">{props.doc.title}</span>
-                    <span data-excerpt class="truncate text-[11.5px] text-text-faint">
+                    <span data-excerpt class="truncate text-[11.5px] text-text-muted">
                       {excerpt().before}
                       <mark class="rounded-[3px] bg-selection text-text">{excerpt().match}</mark>
                       {excerpt().after}
@@ -227,9 +229,13 @@ export default function AppSidebar() {
   let newDocumentButton: HTMLButtonElement | undefined;
   let searchInput: HTMLInputElement | undefined;
   let nav: HTMLElement | undefined;
+  const listed = createMemo(() => {
+    const ids = taggedDocumentIds();
+    return ids ? documents().filter((doc) => ids.has(doc.id)) : documents();
+  });
   const pinned = createMemo(
     () => {
-      const byId = new Map(documents().map((doc) => [doc.id, doc]));
+      const byId = new Map(listed().map((doc) => [doc.id, doc]));
       return pinnedDocumentIds().flatMap((id) => {
         const doc = byId.get(id);
         return doc ? [toListing(doc)] : [];
@@ -244,7 +250,7 @@ export default function AppSidebar() {
     () => {
       const pins = new Set(pinnedDocumentIds());
       const ids = openedFileIds();
-      return documents()
+      return listed()
         .filter((doc) => ids.has(doc.id) && !pins.has(doc.id))
         .sort((a, b) => b.modified - a.modified)
         .map(toListing);
@@ -264,7 +270,7 @@ export default function AppSidebar() {
     () => {
       const pins = new Set(pinnedDocumentIds());
       const ids = openedFileIds();
-      const unpinned = documents().filter((doc) => !pins.has(doc.id) && !ids.has(doc.id));
+      const unpinned = listed().filter((doc) => !pins.has(doc.id) && !ids.has(doc.id));
       return groupByRecency(unpinned, (doc) => doc.modified, Date.now()).map((section) => ({
         ...section,
         items: section.items.map(toListing),
@@ -273,7 +279,8 @@ export default function AppSidebar() {
     { equals: (a, b) => sameSections(a, b, sameListing) },
   );
   const searching = () => normalizeQuery(query()) !== "";
-  const results = createMemo(() => searchDocuments(documents(), query()));
+  const results = createMemo(() => searchDocuments(listed(), query()));
+  const filteredEmpty = () => tagFilter() !== null && listed().length === 0;
   const hasResults = () => results().titles.length > 0 || results().contents.length > 0;
 
   createEffect(
@@ -298,7 +305,7 @@ export default function AppSidebar() {
   );
 
   createEffect(
-    () => searchRequested() && (!sidebar.isMobile() || sidebar.open()),
+    () => searchRequested() && sidebar.expanded(),
     (ready) => {
       if (!ready || !takeSearchRequest()) return;
       setMenu(null);
@@ -334,6 +341,7 @@ export default function AppSidebar() {
     if (!libraryReady()) return;
     setPendingDelete(null);
     setQuery("");
+    clearTagFilter();
     closeSettings();
     createDocument();
     requestEditorFocus();
@@ -355,7 +363,7 @@ export default function AppSidebar() {
         next.delete(id);
         return next;
       });
-      deleteDocument(id);
+      moveToTrash(id);
     });
   };
 
@@ -366,7 +374,7 @@ export default function AppSidebar() {
     deleting.clear();
     if (ids.length > 0)
       queueMicrotask(() => {
-        for (const id of ids) flush(() => deleteDocument(id));
+        for (const id of ids) flush(() => moveToTrash(id));
       });
   });
 
@@ -433,8 +441,16 @@ export default function AppSidebar() {
       event.preventDefault();
       event.stopPropagation();
       if (query()) setQuery("");
+      else if (tagFilter() !== null) clearTagFilter();
       else (event.currentTarget as HTMLInputElement).blur();
     }
+  };
+
+  const clearFilterOnEscape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented || tagFilter() === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    clearTagFilter();
   };
 
   const renderItem = (doc: () => DocumentListing, excerpt?: () => SearchExcerpt) => (
@@ -540,7 +556,7 @@ export default function AppSidebar() {
   return (
     <Sidebar aria-label="Sidebar">
       <SidebarHeader
-        class="relative h-[3.75rem] shrink-0 flex-row items-center gap-2 pr-3 pl-5 desktop-mac:pl-[var(--traffic-light-inset,6rem)]"
+        class="relative h-15 shrink-0 flex-row items-center gap-2 pr-3 pl-5 desktop-mac:pl-(--traffic-light-inset,6rem)"
         data-window-drag
       >
         <Logo class="size-6" />
@@ -572,7 +588,7 @@ export default function AppSidebar() {
           <Icon name="plus" size={15} />
         </button>
       </SidebarHeader>
-      <div role="search" class="shrink-0 px-3 pb-2">
+      <div role="search" class="shrink-0 px-3 pb-2" onKeyDown={clearFilterOnEscape}>
         <div class="relative">
           <Icon
             name="search"
@@ -605,16 +621,31 @@ export default function AppSidebar() {
             </button>
           </Show>
         </div>
+        <TagFilterChip onClear={() => searchInput?.focus()} />
       </div>
-      <nav ref={(el) => (nav = el)} aria-label="Main" class="flex min-h-0 flex-1 flex-col">
+      <nav
+        ref={(el) => (nav = el)}
+        aria-label="Main"
+        class="flex min-h-0 flex-1 flex-col"
+        onKeyDown={clearFilterOnEscape}
+      >
         <SidebarContent onContextMenu={libraryMenu}>
           <Show when={searching()}>
             <SidebarGroup class="px-2 py-0">
               <Show
                 when={hasResults()}
                 fallback={
-                  <p role="status" class="px-3 py-2 text-[12px] text-text-faint">
-                    No documents match “{normalizeQuery(query())}”.
+                  <p role="status" class="px-3 py-2 text-[12px] text-text-muted">
+                    <Show
+                      when={tagFilterLabel()}
+                      fallback={<>No documents match “{normalizeQuery(query())}”.</>}
+                    >
+                      {(label) => (
+                        <>
+                          No documents tagged #{label()} match “{normalizeQuery(query())}”.
+                        </>
+                      )}
+                    </Show>
                   </p>
                 }
               >
@@ -649,6 +680,11 @@ export default function AppSidebar() {
             </SidebarGroup>
           </Show>
           <Show when={!searching()}>
+            <Show when={filteredEmpty()}>
+              <p role="status" class="px-5 py-2 text-[12px] text-text-muted">
+                No documents tagged #{tagFilterLabel()}.
+              </p>
+            </Show>
             <SidebarGroup class="px-2 py-0">
               <SidebarMenu aria-label="Documents" class="gap-px">
                 <Show when={pinned().length > 0}>
@@ -723,6 +759,7 @@ export default function AppSidebar() {
             </Show>
           </section>
         </Show>
+        <SidebarTags />
       </nav>
       <SidebarFooter class="px-3 py-2">
         <div class="flex items-center justify-between gap-2">

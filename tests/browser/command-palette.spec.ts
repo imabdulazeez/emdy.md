@@ -142,3 +142,22 @@ test("the command palette keeps focus inside, moves with the arrow keys, and clo
   await expect(palette(page)).toHaveCount(0);
   await expect(editor(page)).toBeFocused();
 });
+
+test("Toggle sidebar in the command palette hides and shows the sidebar on a wide window", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await seedLibrary(page);
+  const sidebar = page.getByRole("complementary", { name: "Sidebar", exact: true });
+  await expect(sidebar).toBeVisible();
+
+  for (const visible of [false, true]) {
+    await editor(page).click();
+    await openPalette(page);
+    await page.keyboard.type(">toggle sidebar");
+    await expect(palette(page).getByRole("option").first()).toContainText("Toggle sidebar");
+    await page.keyboard.press("Enter");
+    await expect(palette(page)).toHaveCount(0);
+    await expect(sidebar).toBeVisible({ visible });
+  }
+});

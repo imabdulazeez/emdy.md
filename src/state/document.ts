@@ -108,7 +108,13 @@ const titleIsAutomatic = createMemo(() => {
 });
 const hasDocuments = createMemo(() => documents().length > 0);
 
-const makeId = () => makeDocumentId(untrack(documents).map((doc) => doc.id));
+let reservedIds: () => readonly string[] = () => [];
+
+export function reserveDocumentIds(source: () => readonly string[]): void {
+  reservedIds = source;
+}
+
+const makeId = () => makeDocumentId([...untrack(documents).map((doc) => doc.id), ...reservedIds()]);
 
 export {
   documents,
@@ -154,10 +160,14 @@ function toRecords(records: readonly DocumentInput[]): DocumentRecord[] {
  * Replaces the whole document list, typically after the storage library has
  * loaded a folder. An empty list leaves the library empty with nothing open.
  */
-export function loadDocuments(records: readonly DocumentInput[]): DocumentRecord[] {
+export function loadDocuments(
+  records: readonly DocumentInput[],
+  retained: readonly string[] = [],
+): DocumentRecord[] {
   const list = toRecords(records);
-  retainPositions(list.map((doc) => doc.id));
-  retainPins(list.map((doc) => doc.id));
+  const kept = [...list.map((doc) => doc.id), ...retained];
+  retainPositions(kept);
+  retainPins(kept);
   setDocumentsSignal(list);
   activate(startingDocumentId(list));
   pruneSplit(list.map((doc) => doc.id));
@@ -168,12 +178,28 @@ export function loadDocuments(records: readonly DocumentInput[]): DocumentRecord
  * Appends documents discovered outside the app without changing the active
  * one. When nothing is open yet, the first arrival opens.
  */
-export function addDocuments(records: readonly DocumentInput[]): void {
+export function addDocuments(
+  records: readonly DocumentInput[],
+  order: readonly string[] = [],
+): void {
   if (records.length === 0) return;
   const existing = new Set(untrack(documents).map((doc) => doc.id));
   const fresh = toRecords(records.filter((record) => !existing.has(record.id)));
   if (fresh.length === 0) return;
-  setDocumentsSignal((list) => [...list, ...fresh]);
+  const rank = new Map(order.map((id, index) => [id, index]));
+  setDocumentsSignal((list) => {
+    const next = [...list];
+    for (const doc of fresh) {
+      const position = rank.get(doc.id);
+      const before =
+        position === undefined
+          ? -1
+          : next.findIndex((other) => (rank.get(other.id) ?? -1) > position);
+      if (before === -1) next.push(doc);
+      else next.splice(before, 0, doc);
+    }
+    return next;
+  });
   if (!untrack(activeDocumentId)) activate(fresh[0].id);
 }
 
@@ -298,28 +324,40 @@ export function closePane(id: string): boolean {
  * Removes a document. Deleting the active document opens its nearest neighbour;
  * deleting the last remaining document leaves the library empty.
  */
-export function deleteDocument(id: string): boolean {
+export function deleteDocument(id: string, options: RemoveOptions = {}): boolean {
+  return removeDocument(id, options) !== null;
+}
+
+export interface RemoveOptions {
+  keepWorkspace?: boolean;
+}
+
+export function removeDocument(id: string, options: RemoveOptions = {}): DocumentRecord | null {
   let index = -1;
+  let removed: DocumentRecord | null = null;
   let remaining: DocumentRecord[] = [];
   setDocumentsSignal((list) => {
     index = list.findIndex((doc) => doc.id === id);
     if (index === -1) return list;
+    removed = list[index];
     remaining = list.filter((doc) => doc.id !== id);
     return remaining;
   });
-  if (index === -1) return false;
-  forgetPosition(id);
-  unpinDocument(id);
+  if (index === -1) return null;
+  if (!options.keepWorkspace) {
+    forgetPosition(id);
+    unpinDocument(id);
+  }
   const split = peekSplitLayout();
   if (split && (split.other === id || latestActiveId === id)) setSplitLayout(null);
-  if (latestActiveId !== id) return true;
+  if (latestActiveId !== id) return removed;
   const next =
     split && split.other !== id
       ? split.other
       : (remaining[Math.min(index, remaining.length - 1)]?.id ?? "");
   setActive(next);
   if (next) rememberDocument(next);
-  return true;
+  return removed;
 }
 
 /** Test helper: replaces the whole library with the given documents. */

@@ -17,6 +17,7 @@ import { resetEditorApiState } from "~/state/editor-api";
 import { layoutMode, resetLayoutState, setLayoutMode } from "~/state/layout";
 import { resetLibraryState, startLibrary, useLibraryDirectory } from "~/state/library";
 import { resetUiState, setSidebarOpen, sidebarOpen, editorFocusRequested } from "~/state/ui";
+import { resetTagState, setTagFilter, tagFilter } from "~/state/tags";
 import EmptyLibrary from "./EmptyLibrary";
 import { SidebarProvider } from "./ui/sidebar";
 
@@ -39,6 +40,7 @@ afterEach(() => {
   resetLayoutState();
   resetUiState();
   resetDesktopState();
+  resetTagState();
 });
 
 function mount(desktop?: boolean) {
@@ -71,7 +73,10 @@ describe("EmptyLibrary", () => {
     mount();
     expect(screen.getByRole("heading", { name: "Welcome to emdy", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("banner", { name: "Toolbar" })).toHaveAttribute("data-window-drag");
-    expect(screen.queryByRole("button", { name: /sidebar/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Hide sidebar" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
     expect(screen.getByRole("button", { name: "New document" })).toHaveClass("button-primary");
     expect(screen.getByRole("button", { name: "Import documents…" })).toHaveClass("button-quiet");
     expect(screen.getByLabelText("Import documents file")).toBeInTheDocument();
@@ -86,6 +91,15 @@ describe("EmptyLibrary", () => {
     expect(activeDocumentId()).toBe(documents()[0].id);
     expect(title()).toBe("Untitled");
     expect(editorFocusRequested()).toBe(true);
+  });
+
+  it("clears the tag filter so the new document is listed", async () => {
+    const user = userEvent.setup();
+    flush(() => setTagFilter("work"));
+    mount();
+    await user.click(screen.getByRole("button", { name: "New document" }));
+    expect(documents()).toHaveLength(1);
+    expect(tagFilter()).toBeNull();
   });
 
   it("leaves Read-only preview so the first document opens ready to type", async () => {

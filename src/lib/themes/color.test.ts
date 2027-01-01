@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
-import { contrast, isHexColor, luminance, mix, mostReadable, normalizeHex } from "./color";
+import {
+  contrast,
+  isHexColor,
+  luminance,
+  mix,
+  mostReadable,
+  normalizeHex,
+  readableMix,
+} from "./color";
 
 describe("colour helpers", () => {
   it("accepts only lowercase six-digit hex colours", () => {
@@ -32,6 +40,17 @@ describe("colour helpers", () => {
     expect(contrast("#000000", "#ffffff")).toBeCloseTo(21);
     expect(contrast("#ffffff", "#000000")).toBeCloseTo(21);
     expect(contrast("#777777", "#777777")).toBeCloseTo(1);
+  });
+
+  it("mixes toward a background only as far as the contrast floor allows", () => {
+    expect(readableMix("#000000", "#ffffff", 0.3, ["#ffffff"], 3)).toBe(
+      mix("#000000", "#ffffff", 0.3),
+    );
+    const floored = readableMix("#000000", "#ffffff", 0.6, ["#ffffff", "#cccccc"], 4.5);
+    expect(contrast(floored, "#ffffff")).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(floored, "#cccccc")).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(mix(floored, "#ffffff", 0.02), "#cccccc")).toBeLessThan(4.5);
+    expect(readableMix("#777777", "#ffffff", 0.5, ["#888888"], 4.5)).toBe("#777777");
   });
 
   it("picks the most readable candidate", () => {

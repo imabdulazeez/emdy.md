@@ -1,9 +1,9 @@
-import { ARCHIVE_MIME_TYPE, ARCHIVE_EXTENSION } from "~/lib/storage/archive";
-import { importLibraryFile } from "~/state/library";
+import { IMPORT_ACCEPT } from "~/lib/storage/markdown-files";
+import { importLibraryFiles } from "~/state/library";
 
 export interface ImportInputProps {
   ref?: (input: HTMLInputElement) => void;
-  onImport?: (file: File) => Promise<void>;
+  onImport?: (files: File[]) => Promise<void>;
 }
 
 export default function ImportInput(props: ImportInputProps) {
@@ -11,16 +11,17 @@ export default function ImportInput(props: ImportInputProps) {
     <input
       ref={(el) => props.ref?.(el)}
       type="file"
-      accept={`${ARCHIVE_EXTENSION},${ARCHIVE_MIME_TYPE}`}
+      accept={IMPORT_ACCEPT}
+      multiple
       class="hidden"
       tabindex={-1}
       aria-label="Import documents file"
       data-testid="import-input"
       onChange={(event) => {
         const input = event.currentTarget;
-        const file = input.files?.[0];
+        const files = Array.from(input.files ?? []);
         input.value = "";
-        if (file) void (props.onImport ?? importLibraryFile)(file);
+        if (files.length > 0) void (props.onImport ?? importLibraryFiles)(files);
       }}
     />
   );

@@ -14,8 +14,21 @@ test("global shortcuts act from inside the editor without typing into the docume
 
   const sidebarWidth = (await sidebar.boundingBox())!.width;
   await page.keyboard.press("ControlOrMeta+Backslash");
+  await expect(sidebar).toBeHidden();
+  await expect(editor).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+Backslash");
   await expect(sidebar).toBeVisible();
-  expect((await sidebar.boundingBox())!.width).toBe(sidebarWidth);
+  await expect.poll(async () => (await sidebar.boundingBox())!.width).toBe(sidebarWidth);
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveText(original, { useInnerText: true });
+
+  await page.keyboard.press("ControlOrMeta+Backslash");
+  await expect(sidebar).toBeHidden();
+  await page.keyboard.press("ControlOrMeta+P");
+  await expect(sidebar).toBeVisible();
+  await expect(
+    sidebar.getByRole("searchbox", { name: "Search documents", exact: true }),
+  ).toBeFocused();
 
   await editor.focus();
   await page.keyboard.press("ControlOrMeta+Shift+F");

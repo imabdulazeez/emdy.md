@@ -130,3 +130,31 @@ test("Mod-Shift-P and the View menu open the command palette in the desktop app"
   await expect(page.getByRole("button", { name: "Exit focus mode", exact: true })).toBeVisible();
   await expect(editor).toBeFocused();
 });
+
+test("Toggle Sidebar in the View menu and its shortcut hide and show the sidebar", async () => {
+  session = await launchDesktop(sandbox);
+  const { app, page } = session;
+  const sidebar = page.getByRole("complementary", { name: "Sidebar", exact: true });
+  const sheet = page.getByTestId("document-sheet");
+  await page.getByRole("button", { name: "New document", exact: true }).first().click();
+  const editor = page.getByRole("textbox", { name: "Markdown editor", exact: true });
+  await expect(editor).toBeFocused();
+  await expect(sidebar).toBeVisible();
+
+  expect(await menuAccelerator(app, "toggle-sidebar")).toBe("CmdOrCtrl+\\");
+
+  await clickMenuItem(app, "toggle-sidebar");
+  await expect(sidebar).toBeHidden();
+  await expect.poll(async () => (await sheet.boundingBox())!.x).toBeLessThan(16);
+
+  await clickMenuItem(app, "toggle-sidebar");
+  await expect(sidebar).toBeVisible();
+
+  await editor.focus();
+  await page.keyboard.press("ControlOrMeta+Backslash");
+  await expect(sidebar).toBeHidden();
+  await expect(editor).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+Backslash");
+  await expect(sidebar).toBeVisible();
+  await expect(editor).toBeFocused();
+});

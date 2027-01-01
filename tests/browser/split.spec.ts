@@ -109,6 +109,24 @@ test("Cmd- or Ctrl-click opens a split that the keyboard switches and closes", a
   const right = pane(page, "Project ideas");
   await expect(editorIn(right)).toBeFocused();
   await expectSideBySide(page, left, right);
+  const duplicateIds = await page.evaluate(() => {
+    const ids = [...document.querySelectorAll("[id]")].map((element) => element.id);
+    return ids.filter((id, index) => ids.indexOf(id) !== index);
+  });
+  expect(duplicateIds).toEqual([]);
+  const hintIds = await editors(page).evaluateAll((elements) =>
+    elements.map((element) => element.getAttribute("aria-describedby")),
+  );
+  expect(hintIds).toHaveLength(2);
+  expect(new Set(hintIds).size).toBe(2);
+  for (const region of [left, right]) {
+    const hintId = await editorIn(region).getAttribute("aria-describedby");
+    expect(hintId).toBeTruthy();
+    await expect(region.locator(`[id="${hintId}"]`)).toHaveCount(1);
+    await expect(editorIn(region)).toHaveAccessibleDescription(
+      "Raw Markdown. Every Markdown marker is visible.",
+    );
+  }
   const entries = await page.evaluate(() => window.history.length);
 
   await page.keyboard.press("ControlOrMeta+Alt+s");
