@@ -19,9 +19,14 @@ import "./sidebar.css";
 // Adapted from solidcn's sidebar for Solid 2: no splitProps/Sheet/lucide; the
 // mobile presentation is a dependency-free overlay and icons come from ~/components/icons.
 
+export const SIDEBAR_ID = "app-sidebar";
+
 export interface SidebarContextValue {
   open: () => boolean;
   setOpen: (open: boolean) => void;
+  collapsed: () => boolean;
+  setCollapsed: (collapsed: boolean) => void;
+  expanded: () => boolean;
   toggle: () => void;
   isMobile: () => boolean;
 }
@@ -34,11 +39,27 @@ export interface SidebarProviderProps extends JSX.HTMLAttributes<HTMLDivElement>
   defaultOpen?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  defaultCollapsed?: boolean;
+  collapsed?: boolean;
+  onCollapsedChange?: (collapsed: boolean) => void;
 }
 
 export function SidebarProvider(props: SidebarProviderProps) {
-  const rest = omit(props, "defaultOpen", "open", "onOpenChange", "class", "children");
+  const rest = omit(
+    props,
+    "defaultOpen",
+    "open",
+    "onOpenChange",
+    "defaultCollapsed",
+    "collapsed",
+    "onCollapsedChange",
+    "class",
+    "children",
+  );
   const [internalOpen, setInternalOpen] = createSignal(untrack(() => props.defaultOpen ?? false));
+  const [internalCollapsed, setInternalCollapsed] = createSignal(
+    untrack(() => props.defaultCollapsed ?? false),
+  );
   // Read synchronously so a phone's first render never lays out the desktop sidebar.
   const [isMobile, setIsMobile] = createSignal(matchesMediaQuery(MOBILE_MEDIA_QUERY));
 
@@ -48,7 +69,16 @@ export function SidebarProvider(props: SidebarProviderProps) {
     if (!controlled()) setInternalOpen(next);
     props.onOpenChange?.(next);
   };
-  const toggle = () => setOpen(!open());
+  const collapsed = () => (props.collapsed !== undefined ? props.collapsed : internalCollapsed());
+  const setCollapsed = (next: boolean) => {
+    if (props.collapsed === undefined) setInternalCollapsed(next);
+    props.onCollapsedChange?.(next);
+  };
+  const expanded = () => (isMobile() ? open() : !collapsed());
+  const toggle = () => {
+    if (untrack(isMobile)) setOpen(!untrack(open));
+    else setCollapsed(!untrack(collapsed));
+  };
 
   onSettled(() =>
     watchMediaQuery(MOBILE_MEDIA_QUERY, (mobile) => {
@@ -58,9 +88,10 @@ export function SidebarProvider(props: SidebarProviderProps) {
   );
 
   return (
-    <SidebarContext value={{ open, setOpen, toggle, isMobile }}>
+    <SidebarContext value={{ open, setOpen, collapsed, setCollapsed, expanded, toggle, isMobile }}>
       <div
         data-sidebar="provider"
+        data-sidebar-collapsed={!isMobile() && collapsed() ? "true" : undefined}
         class={cn("flex h-dvh w-full overflow-hidden", props.class)}
         {...rest}
       >
@@ -76,9 +107,11 @@ export interface SidebarProps extends JSX.HTMLAttributes<HTMLElement> {
 
 export function Sidebar(props: SidebarProps) {
   const sidebar = useSidebar();
-  const rest = omit(props, "side", "class", "children", "ref");
+  const rest = omit(props, "side", "class", "children", "ref", "id");
   const side = () => props.side ?? "left";
+  const id = () => props.id ?? SIDEBAR_ID;
   const mobileOpen = () => sidebar.isMobile() && sidebar.open();
+  const collapsed = () => !sidebar.isMobile() && sidebar.collapsed();
 
   let panel: HTMLDivElement | undefined;
   let previouslyFocused: HTMLElement | null = null;
@@ -120,8 +153,11 @@ export function Sidebar(props: SidebarProps) {
       when={sidebar.isMobile()}
       fallback={
         <aside
+          id={id()}
           data-sidebar="sidebar"
           data-side={side()}
+          data-state={collapsed() ? "collapsed" : "expanded"}
+          inert={collapsed() || undefined}
           class={cn(
             "group sidebar-root relative flex h-full shrink-0 flex-col overflow-hidden bg-canvas text-text",
             side() === "left" ? "" : "order-last",
@@ -129,7 +165,7 @@ export function Sidebar(props: SidebarProps) {
           )}
           {...rest}
         >
-          <div class="flex h-full w-full flex-col">{props.children}</div>
+          <div class="sidebar-body flex h-full shrink-0 flex-col">{props.children}</div>
         </aside>
       }
     >
@@ -141,6 +177,7 @@ export function Sidebar(props: SidebarProps) {
         />
         <div
           ref={(el) => (panel = el)}
+          id={id()}
           role="dialog"
           aria-modal="true"
           tabindex={-1}
@@ -168,24 +205,23 @@ export function SidebarTrigger(props: JSX.ButtonHTMLAttributes<HTMLButtonElement
   const rest = omit(props, "class", "onClick", "children");
   const mac = isMacPlatform();
   return (
-    <Show when={sidebar.isMobile()}>
-      <button
-        type="button"
-        data-sidebar="trigger"
-        class={cn("icon-button", props.class)}
-        aria-label={sidebar.open() ? "Hide sidebar" : "Show sidebar"}
-        aria-expanded={sidebar.open() ? "true" : "false"}
-        title={shortcutTitle("Toggle sidebar", shortcutKeys("toggle-sidebar"), mac)}
-        aria-keyshortcuts={ariaKeyShortcuts(shortcutKeys("toggle-sidebar"), mac)}
-        onClick={(event) => {
-          sidebar.toggle();
-          if (typeof props.onClick === "function") props.onClick(event);
-        }}
-        {...rest}
-      >
-        <Icon name="panel-left" size={15} />
-      </button>
-    </Show>
+    <button
+      type="button"
+      data-sidebar="trigger"
+      class={cn("icon-button", props.class)}
+      aria-label={sidebar.expanded() ? "Hide sidebar" : "Show sidebar"}
+      aria-expanded={sidebar.expanded() ? "true" : "false"}
+      aria-controls={SIDEBAR_ID}
+      title={shortcutTitle("Toggle sidebar", shortcutKeys("toggle-sidebar"), mac)}
+      aria-keyshortcuts={ariaKeyShortcuts(shortcutKeys("toggle-sidebar"), mac)}
+      onClick={(event) => {
+        sidebar.toggle();
+        if (typeof props.onClick === "function") props.onClick(event);
+      }}
+      {...rest}
+    >
+      <Icon name="panel-left" size={15} />
+    </button>
   );
 }
 

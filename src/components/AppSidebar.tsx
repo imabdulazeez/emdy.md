@@ -305,7 +305,7 @@ export default function AppSidebar() {
   );
 
   createEffect(
-    () => searchRequested() && (!sidebar.isMobile() || sidebar.open()),
+    () => searchRequested() && sidebar.expanded(),
     (ready) => {
       if (!ready || !takeSearchRequest()) return;
       setMenu(null);

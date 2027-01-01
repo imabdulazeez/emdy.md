@@ -50,8 +50,17 @@ test("the macOS title bar is part of the app and the window drags by its chrome"
     await regionOf(page.getByRole("button", { name: "New document", exact: true }).first()),
   ).toBe("no-drag");
 
-  await expect(page.getByRole("button", { name: /^(Hide|Show) sidebar$/ })).toHaveCount(0);
+  const hide = toolbar.getByRole("button", { name: "Hide sidebar", exact: true });
+  await expect(hide).toBeVisible();
+  expect(await regionOf(hide)).toBe("no-drag");
   await expect(logo).toBeVisible();
+
+  await hide.click();
+  const show = toolbar.getByRole("button", { name: "Show sidebar", exact: true });
+  await expect(show).toBeVisible();
+  await expect(logo).toBeHidden();
+  await expect.poll(async () => (await show.boundingBox())!.x).toBeGreaterThanOrEqual(92);
+  expect(await regionOf(show)).toBe("no-drag");
 });
 
 test("the macOS traffic lights stay aligned with the sidebar header at every zoom level", async () => {
