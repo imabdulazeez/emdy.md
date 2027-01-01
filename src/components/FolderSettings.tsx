@@ -34,7 +34,7 @@ export default function FolderSettings(props: FolderSettingsProps) {
             {libraryLocation()?.name ?? "Documents folder"}
           </p>
           <p
-            class="truncate text-text-faint"
+            class="truncate text-text-muted"
             data-testid="storage-path"
             title={libraryLocation()?.path}
           >

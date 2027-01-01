@@ -4,8 +4,8 @@ import type { Plugin } from "vite-plus";
 const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
 const EXECUTABLE_TYPES = new Set(["", "text/javascript", "application/javascript", "module"]);
 const WEB_ONLY_TAGS = [
-  /\s*<link\b[^>]*\brel="(?:canonical|icon|apple-touch-icon)"[^>]*>/gi,
-  /\s*<meta\b[^>]*\b(?:property="og:[^"]*"|name="twitter:[^"]*")[^>]*>/gi,
+  /\s*<link\b[^>]*\brel="(?:canonical|icon|apple-touch-icon|manifest)"[^>]*>/gi,
+  /\s*<meta\b[^>]*\b(?:property="og:[^"]*"|name="twitter:[^"]*"|name="theme-color")[^>]*>/gi,
   /\s*<script\b[^>]*\btype="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/gi,
 ];
 
@@ -25,7 +25,10 @@ export function inlineScriptHashes(html: string): string[] {
   return hashes;
 }
 
-export function contentSecurityPolicy(scriptHashes: readonly string[]): string {
+export function contentSecurityPolicy(
+  scriptHashes: readonly string[],
+  extraDirectives: readonly string[] = [],
+): string {
   const scripts = ["'self'", ...scriptHashes.map((hash) => `'sha256-${hash}'`)];
   return [
     "default-src 'self'",
@@ -40,6 +43,7 @@ export function contentSecurityPolicy(scriptHashes: readonly string[]): string {
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'none'",
+    ...extraDirectives,
   ].join("; ");
 }
 

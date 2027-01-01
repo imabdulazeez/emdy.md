@@ -15,7 +15,7 @@ export default function LastEdited() {
     <Show when={activeDocument().id !== "" && modified() > 0}>
       <div class="@container min-w-0 flex-1">
         <time
-          class="hidden text-[12px] whitespace-nowrap text-text-faint tabular-nums @[8rem]:inline"
+          class="hidden text-[12px] whitespace-nowrap text-text-muted tabular-nums @[8rem]:inline"
           data-testid="last-edited"
           datetime={new Date(modified()).toISOString()}
           title={formatEditedStamp(modified())}

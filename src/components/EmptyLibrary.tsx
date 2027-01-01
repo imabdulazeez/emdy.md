@@ -2,6 +2,7 @@ import { Show } from "solid-js";
 import { isDesktop } from "~/lib/desktop/bridge";
 import { libraryLocation } from "~/state/desktop";
 import { createDocument } from "~/state/document";
+import { clearTagFilter } from "~/state/tags";
 import { requestEditorFocus } from "~/state/ui";
 import { Icon } from "./icons";
 import ImportInput from "./ImportInput";
@@ -17,6 +18,7 @@ export default function EmptyLibrary(props: EmptyLibraryProps) {
   const desktop = props.desktop ?? isDesktop();
 
   const create = () => {
+    clearTagFilter();
     createDocument();
     requestEditorFocus();
   };
@@ -41,7 +43,7 @@ export default function EmptyLibrary(props: EmptyLibraryProps) {
           e
         </span>
         <div class="flex flex-col gap-1.5">
-          <h1 id="empty-library-title" class="text-[17px] font-bold tracking-tight">
+          <h1 id="empty-library-title" class="text-prose font-bold tracking-tight">
             Welcome to emdy
           </h1>
           <Show
@@ -60,7 +62,7 @@ export default function EmptyLibrary(props: EmptyLibraryProps) {
             </p>
           </Show>
           <p class="text-text-muted">
-            Start with a blank page, or bring documents over from another emdy with an export file.
+            Start with a blank page, or bring in Markdown files or an export from another emdy.
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">

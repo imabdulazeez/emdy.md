@@ -36,6 +36,14 @@ describe("buildPrintDocument", () => {
     expect(html.indexOf("<style>.x{}</style>")).toBeLessThan(html.indexOf(PRINT_STYLES));
   });
 
+  it("sends no referrer for the images and styles the printed page loads", () => {
+    const html = buildPrintDocument("T", '<img src="https://img.test/a.png">', "<style></style>");
+    const meta = html.indexOf('<meta name="referrer" content="no-referrer">');
+    expect(meta).toBeGreaterThan(-1);
+    expect(meta).toBeLessThan(html.indexOf("<style></style>"));
+    expect(meta).toBeLessThan(html.indexOf("<img"));
+  });
+
   it("lets printed code wrap inside its block instead of growing to its longest line", () => {
     expect(PRINT_STYLES).toMatch(/\.preview-content pre code \{\s*width: auto;\s*\}/);
   });
@@ -50,6 +58,15 @@ describe("buildPrintDocument", () => {
       '<html lang="en" data-theme="light" data-font="handwriting">',
     );
     expect(buildPrintDocument("T", "", "", "en", '"x')).toContain('data-font="&quot;x"');
+  });
+});
+
+describe("print measure", () => {
+  it("prints at the page width and default text size whatever the reading preferences", () => {
+    const page = buildPrintDocument("T", "", "", "en", "sans");
+    expect(page).not.toContain("data-reading-width");
+    expect(page).not.toContain("data-text-size");
+    expect(PRINT_STYLES).toMatch(/\.preview-content \{\n {2}max-width: none;/);
   });
 });
 

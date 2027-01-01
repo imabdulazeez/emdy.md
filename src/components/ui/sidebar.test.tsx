@@ -17,6 +17,7 @@ import {
   SidebarProvider,
   SidebarSeparator,
   SidebarTrigger,
+  SIDEBAR_ID,
   useSidebar,
 } from "./sidebar";
 
@@ -87,7 +88,7 @@ function Fixture(props: { onAction?: () => void }) {
 }
 
 describe("Sidebar", () => {
-  it("always shows the desktop sidebar with no way to collapse it", () => {
+  it("shows the desktop sidebar expanded with a button to hide it", () => {
     mockViewport(false);
     render(() => (
       <SidebarProvider>
@@ -95,13 +96,97 @@ describe("Sidebar", () => {
       </SidebarProvider>
     ));
     const aside = screen.getByRole("complementary", { name: "Sidebar" });
-    expect(aside).not.toHaveAttribute("data-state");
-    expect(aside).not.toHaveAttribute("data-collapsible");
+    expect(aside).toHaveAttribute("id", SIDEBAR_ID);
+    expect(aside).toHaveAttribute("data-state", "expanded");
+    expect(aside).not.toHaveAttribute("inert");
     expect(screen.getByText("Brand")).toBeInTheDocument();
     expect(screen.getByText("Footer")).toBeInTheDocument();
     expect(screen.getByText("Group")).toBeInTheDocument();
     expect(screen.getByRole("separator")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /sidebar/ })).toBeNull();
+    const trigger = screen.getByRole("button", { name: "Hide sidebar" });
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(trigger).toHaveAttribute("aria-controls", SIDEBAR_ID);
+    expect(document.querySelector('[data-sidebar="provider"]')).not.toHaveAttribute(
+      "data-sidebar-collapsed",
+    );
+  });
+
+  it("collapses the desktop sidebar from the trigger without opening the drawer", async () => {
+    mockViewport(false);
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    render(() => (
+      <SidebarProvider onOpenChange={onOpenChange}>
+        <Fixture />
+      </SidebarProvider>
+    ));
+    await user.click(screen.getByRole("button", { name: "Hide sidebar" }));
+    const aside = screen.getByRole("complementary", { name: "Sidebar", hidden: true });
+    expect(aside).toHaveAttribute("data-state", "collapsed");
+    expect(aside).toHaveAttribute("inert");
+    expect(document.querySelector('[data-sidebar="provider"]')).toHaveAttribute(
+      "data-sidebar-collapsed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Show sidebar" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByTestId("open")).toHaveTextContent("no");
+    await user.click(screen.getByRole("button", { name: "Show sidebar" }));
+    expect(aside).toHaveAttribute("data-state", "expanded");
+  });
+
+  it("supports a controlled collapsed state on wide screens", async () => {
+    mockViewport(false);
+    const user = userEvent.setup();
+    const [collapsed, setCollapsed] = createSignal(true);
+    const onCollapsedChange = vi.fn((next: boolean) => setCollapsed(next));
+    render(() => (
+      <SidebarProvider collapsed={collapsed()} onCollapsedChange={onCollapsedChange}>
+        <Fixture />
+      </SidebarProvider>
+    ));
+    const aside = screen.getByRole("complementary", { name: "Sidebar", hidden: true });
+    expect(aside).toHaveAttribute("data-state", "collapsed");
+    await user.click(screen.getByRole("button", { name: "Show sidebar" }));
+    expect(onCollapsedChange).toHaveBeenCalledWith(false);
+    expect(aside).toHaveAttribute("data-state", "expanded");
+    flush(() => setCollapsed(true));
+    expect(aside).toHaveAttribute("data-state", "collapsed");
+  });
+
+  it("ignores the wide collapsed state on mobile", () => {
+    mockViewport(true);
+    render(() => (
+      <SidebarProvider defaultCollapsed={true}>
+        <Fixture />
+      </SidebarProvider>
+    ));
+    expect(document.querySelector('[data-sidebar="provider"]')).not.toHaveAttribute(
+      "data-sidebar-collapsed",
+    );
+    expect(screen.getByRole("button", { name: "Show sidebar" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+  });
+
+  it("brings back a collapsed sidebar when the viewport narrows and widens again", () => {
+    const resize = mockViewport(false);
+    render(() => (
+      <SidebarProvider defaultCollapsed={true}>
+        <Fixture />
+      </SidebarProvider>
+    ));
+    flush(() => resize(true));
+    expect(screen.queryByRole("complementary", { hidden: true })).toBeNull();
+    flush(() => resize(false));
+    expect(screen.getByRole("complementary", { name: "Sidebar", hidden: true })).toHaveAttribute(
+      "data-state",
+      "collapsed",
+    );
   });
 
   it("marks active menu buttons without a collapsed tooltip", () => {
