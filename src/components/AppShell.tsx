@@ -3,7 +3,6 @@ import { runWhenIdle } from "~/lib/debounce";
 import { desktopBridge } from "~/lib/desktop/bridge";
 import { hasOpenComposerMenu } from "~/lib/editor/composer";
 import { matchesMediaQuery, MOBILE_MEDIA_QUERY } from "~/lib/media";
-import { getRenderClient } from "~/lib/preview/render-client";
 import { startPersistenceSync } from "~/lib/storage/persisted";
 import {
   handleGlobalShortcut,
@@ -15,7 +14,7 @@ import {
 import { pageTitle } from "~/lib/title";
 import { holdTransitions } from "~/lib/transitions";
 import { startDesktopSync } from "~/state/desktop";
-import { createDocument, docText, hasDocuments, title } from "~/state/document";
+import { createDocument, docText, documents, hasDocuments, title } from "~/state/document";
 import { layoutMode, setLayoutMode } from "~/state/layout";
 import {
   currentLibrary,
@@ -26,6 +25,7 @@ import {
 } from "~/state/library";
 import { closeSettings, startHistorySync, toggleSettings, view } from "~/state/navigation";
 import { updateStatsFromText } from "~/state/stats";
+import { clearTagFilter, indexTags } from "~/state/tags";
 import { cn } from "~/lib/utils";
 import { closeSplit, isSplit, switchPane } from "~/state/split";
 import { applyTheme, watchSystemTheme } from "~/state/theme";
@@ -50,12 +50,15 @@ import DocumentStatus from "./DocumentStatus";
 import EditorPanes from "./EditorPanes";
 import EmptyLibrary from "./EmptyLibrary";
 import ExitFocusButton from "./ExitFocusButton";
+import FileDrop from "./FileDrop";
+import ImportStatus from "./ImportStatus";
 import LibraryGate from "./LibraryGate";
 import Outline from "./Outline";
 import SettingsPage from "./SettingsPage";
 import ShortcutsPanel from "./ShortcutsPanel";
 import TitleBar from "./TitleBar";
 import StorageError from "./StorageError";
+import UndoDeleteToast from "./UndoDeleteToast";
 import { SidebarInset, SidebarProvider } from "./ui/sidebar";
 
 function Workspace() {
@@ -82,6 +85,7 @@ function Workspace() {
         <Show when={focusMode()}>
           <ExitFocusButton class={cn("absolute top-3 right-3 size-8", isSplit() && "md:hidden")} />
         </Show>
+        <ImportStatus class="absolute bottom-12 left-1/2 z-20 w-max max-w-[calc(100%-2rem)] -translate-x-1/2 shadow-pop" />
       </main>
     </>
   );
@@ -109,7 +113,6 @@ export default function AppShell() {
 
   onSettled(() => {
     if (!currentLibrary()) void startLibrary();
-    const cancelRenderWarmup = runWhenIdle(() => void getRenderClient());
     const stopPersistence = startPersistenceSync(window);
     const stopDesktopSync = startDesktopSync();
     const stopThemeWatch = watchSystemTheme(window);
@@ -133,6 +136,7 @@ export default function AppShell() {
         if (libraryStatus().kind !== "ready") return;
         setShortcutsOpen(false);
         closeSettings();
+        clearTagFilter();
         createDocument();
         requestEditorFocus();
       },
@@ -154,6 +158,7 @@ export default function AppShell() {
           setShortcutsOpen(false);
           return;
         }
+        if (event.target instanceof Element && event.target.closest("[data-owns-escape]")) return;
         if (view() === "settings") {
           event.preventDefault();
           closeSettings();
@@ -175,7 +180,6 @@ export default function AppShell() {
     });
 
     return () => {
-      cancelRenderWarmup();
       stopPersistence();
       stopDesktopSync();
       stopThemeWatch();
@@ -214,6 +218,8 @@ export default function AppShell() {
     return cancel;
   });
 
+  createEffect(documents, (list) => runWhenIdle(() => indexTags(list)));
+
   return (
     <SidebarProvider
       open={sidebarOpen()}
@@ -224,12 +230,9 @@ export default function AppShell() {
       <Show when={!focusMode()}>
         <AppSidebar />
       </Show>
-      <SidebarInset
-        class="p-2 pl-0 max-md:p-0 [[data-focus-mode]_&]:p-0"
-        data-testid="document-inset"
-      >
+      <SidebarInset class="p-2 pl-0 max-md:p-0 in-data-focus-mode:p-0" data-testid="document-inset">
         <div
-          class="sheet flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-md:rounded-none max-md:border-0 max-md:shadow-none [[data-focus-mode]_&]:rounded-none [[data-focus-mode]_&]:border-0 [[data-focus-mode]_&]:shadow-none"
+          class="sheet flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-md:rounded-none max-md:border-0 max-md:shadow-none in-data-focus-mode:rounded-none in-data-focus-mode:border-0 in-data-focus-mode:shadow-none"
           data-testid="document-sheet"
         >
           <StorageError />
@@ -241,6 +244,8 @@ export default function AppShell() {
         </div>
       </SidebarInset>
       <ShortcutsPanel />
+      <FileDrop />
+      <UndoDeleteToast />
     </SidebarProvider>
   );
 }

@@ -9,6 +9,7 @@ import { markdownHtmlStubPlugin } from "./src/lib/editor/html-stub-plugin";
 import { lucideGroupsPlugin } from "./src/lib/lucide-groups";
 import { pwaPlugin } from "./src/lib/pwa/plugin";
 import { firstPaintThemesPlugin } from "./src/lib/themes/first-paint";
+import { webHeadersPlugin } from "./src/lib/web-headers";
 
 import { lazyPlugins } from "vite-plus";
 import type { PackUserConfig } from "vite-plus/pack";
@@ -69,7 +70,7 @@ export default defineConfig(({ mode }) => {
       firstPaintThemesPlugin(),
       ...(isDesktop
         ? [desktopHtmlPlugin(), electronDevPlugin({ main: `${DESKTOP_APP}/main.mjs` })]
-        : [pwaPlugin()]),
+        : [pwaPlugin(), webHeadersPlugin()]),
     ]),
   };
 });

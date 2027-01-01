@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect, readLibraryFile, seedLibrary, TEST_DOCUMENTS } from "./fixtures";
+import { readTrashFile } from "./opfs";
 
 interface Box {
   y: number;
@@ -15,6 +16,7 @@ interface RowSamples {
 
 const TITLES = TEST_DOCUMENTS.map((doc) => doc.title);
 const [WELCOME, WEEKLY, READING, IDEAS] = TITLES;
+const [, WEEKLY_DOC, READING_DOC] = TEST_DOCUMENTS;
 
 const documentList = (page: Page) => page.getByRole("list", { name: "Documents", exact: true });
 const sidebarButton = (page: Page, name: string) =>
@@ -203,4 +205,136 @@ test("with reduced motion a deleted row is removed at once, without collapsing",
 
   await page.reload();
   await expect.poll(() => listedTitles(page)).toEqual([WELCOME, WEEKLY, IDEAS]);
+});
+
+const undoToast = (page: Page) => page.getByTestId("undo-delete");
+const trashSection = (page: Page) => page.getByRole("region", { name: "Trash", exact: true });
+const trashList = (page: Page) =>
+  trashSection(page).getByRole("list", { name: "Deleted documents", exact: true });
+
+async function openTrashSettings(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Settings", exact: true }).first().click();
+  await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
+  await expect(trashSection(page)).toBeVisible();
+}
+
+test("Undo brings a deleted document back under the same URL with identical content", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await seedLibrary(page);
+  const editor = page.getByRole("textbox", { name: "Markdown editor", exact: true });
+  await sidebarButton(page, WEEKLY).click();
+  await expect(page).toHaveURL(new RegExp(`#/d/[a-z0-9-]*${WEEKLY_DOC.id}/[a-z0-9-]+$`));
+  const url = page.url();
+  await expect(editor).toContainText("# Weekly sync — product");
+  await expect.poll(() => readLibraryFile(page, `${WEEKLY}.md`)).toBe(WEEKLY_DOC.text);
+
+  await deleteWithMouse(page, WEEKLY);
+  await expect(sidebarButton(page, WEEKLY)).toHaveCount(0);
+  await expect(undoToast(page)).toHaveAttribute("role", "status");
+  await expect(undoToast(page)).toContainText(`Deleted “${WEEKLY}”`);
+  await expect.poll(() => readLibraryFile(page, `${WEEKLY}.md`)).toBeNull();
+  await expect.poll(() => readTrashFile(page, `${WEEKLY_DOC.id}.md`)).toBe(WEEKLY_DOC.text);
+
+  await undoToast(page).getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(sidebarButton(page, WEEKLY)).toHaveAttribute("aria-current", "page");
+  await expect(undoToast(page).getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
+  expect(page.url()).toBe(url);
+  await expect(editor).toContainText("# Weekly sync — product");
+  await expect.poll(() => readLibraryFile(page, `${WEEKLY}.md`)).toBe(WEEKLY_DOC.text);
+  await expect.poll(() => readTrashFile(page, `${WEEKLY_DOC.id}.md`)).toBeNull();
+  expect(await listedTitles(page)).toEqual(TITLES);
+
+  await page.reload();
+  await expect.poll(() => listedTitles(page)).toEqual(TITLES);
+  await expect(page).toHaveURL(url);
+  await expect(editor).toContainText("# Weekly sync — product");
+});
+
+test("the undo notice is reachable from the keyboard and leaves on its own", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.clock.install();
+  await seedLibrary(page);
+  await deleteWithKeyboard(page, IDEAS);
+  await expect(undoToast(page)).toContainText(`Deleted “${IDEAS}”`);
+  const undo = undoToast(page).getByRole("button", { name: "Undo", exact: true });
+  await undo.focus();
+  await expect(undo).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(undo).toHaveCount(0);
+
+  await deleteWithMouse(page, READING);
+  await expect(undoToast(page)).toContainText(`Deleted “${READING}”`);
+  await page.clock.runFor(8_000);
+  await expect(undoToast(page).getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
+  await expect(sidebarButton(page, READING)).toHaveCount(0);
+});
+
+test("a deleted document is restored from the settings trash and stays restored after a reload, and can be deleted for good", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await seedLibrary(page);
+  await deleteWithMouse(page, READING);
+  await expect(sidebarButton(page, READING)).toHaveCount(0);
+  await expect.poll(() => readTrashFile(page, `${READING_DOC.id}.md`)).toBe(READING_DOC.text);
+
+  await page.reload();
+  await expect.poll(() => listedTitles(page)).toEqual([WELCOME, WEEKLY, IDEAS]);
+  await openTrashSettings(page);
+  await expect(trashList(page).getByText(READING, { exact: true })).toBeVisible();
+  await trashSection(page)
+    .getByRole("button", { name: `Restore ${READING}`, exact: true })
+    .click();
+  await expect(trashSection(page).getByText("The trash is empty.")).toBeVisible();
+  await expect(sidebarButton(page, READING)).toBeVisible();
+  await expect.poll(() => readLibraryFile(page, `${READING}.md`)).toBe(READING_DOC.text);
+
+  await page.reload();
+  await expect.poll(() => listedTitles(page)).toEqual(TITLES);
+  await sidebarButton(page, READING).click();
+  await expect(page).toHaveURL(new RegExp(`#/d/[a-z0-9-]*${READING_DOC.id}(/|$)`));
+  await expect(page.getByRole("textbox", { name: "Markdown editor", exact: true })).toContainText(
+    "# Reading list",
+  );
+
+  await deleteWithMouse(page, READING);
+  await openTrashSettings(page);
+  await trashSection(page)
+    .getByRole("button", { name: `Delete ${READING} permanently`, exact: true })
+    .click();
+  const confirm = trashSection(page).getByRole("group", {
+    name: `Delete ${READING} permanently?`,
+    exact: true,
+  });
+  await expect(confirm.getByRole("button", { name: "Delete", exact: true })).toBeFocused();
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(trashSection(page).getByText("The trash is empty.")).toBeVisible();
+  await expect.poll(() => readTrashFile(page, `${READING_DOC.id}.md`)).toBeNull();
+  await expect.poll(() => readLibraryFile(page, `${READING}.md`)).toBeNull();
+
+  await page.reload();
+  await expect.poll(() => listedTitles(page)).toEqual([WELCOME, WEEKLY, IDEAS]);
+  await openTrashSettings(page);
+  await expect(trashSection(page).getByText("The trash is empty.")).toBeVisible();
+});
+
+test("empty trash removes every deleted document after confirming", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await seedLibrary(page);
+  await deleteWithMouse(page, WEEKLY);
+  await deleteWithMouse(page, IDEAS);
+  await openTrashSettings(page);
+  await expect(trashList(page).getByRole("listitem")).toHaveCount(2);
+  await trashSection(page).getByRole("button", { name: "Empty trash", exact: true }).click();
+  const confirm = trashSection(page).getByRole("group", { name: "Empty trash?", exact: true });
+  await expect(confirm).toContainText("Permanently delete all 2 documents?");
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(trashSection(page).getByText("The trash is empty.")).toBeVisible();
+
+  await page.reload();
+  await expect.poll(() => listedTitles(page)).toEqual([WELCOME, READING]);
+  await openTrashSettings(page);
+  await expect(trashSection(page).getByText("The trash is empty.")).toBeVisible();
 });

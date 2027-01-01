@@ -33,3 +33,17 @@ export async function readCatalog(page: Page): Promise<string | null> {
     }
   });
 }
+
+export async function readTrashFile(page: Page, name: string): Promise<string | null> {
+  return page.evaluate(async (fileName) => {
+    const root = await navigator.storage.getDirectory();
+    try {
+      const metadata = await root.getDirectoryHandle(".emdy");
+      const trash = await metadata.getDirectoryHandle("trash");
+      const handle = await trash.getFileHandle(fileName);
+      return await (await handle.getFile()).text();
+    } catch {
+      return null;
+    }
+  }, name);
+}

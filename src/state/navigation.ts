@@ -90,6 +90,14 @@ function locationHeading(): string | null {
   return pending && pending.id === activeDocumentId() ? pending.heading : activeHeading();
 }
 
+export function documentHeading(id: string): string | null {
+  return untrack(activeDocumentId) === id ? untrack(locationHeading) : null;
+}
+
+export function revealHeading(id: string, heading: string | null): void {
+  setPendingHeading(heading ? { id, heading } : null);
+}
+
 export function openSettings(win: NavigationWindow = window): void {
   if (untrack(view) === "settings") return;
   setView("settings");

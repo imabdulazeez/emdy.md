@@ -44,6 +44,12 @@ describe("contentSecurityPolicy", () => {
     expect(policy).toContain("base-uri 'none'");
     expect(policy).toContain("form-action 'none'");
   });
+
+  it("appends extra directives after the shared ones", () => {
+    const policy = contentSecurityPolicy([], ["frame-ancestors 'none'"]);
+    expect(policy.endsWith("; frame-ancestors 'none'")).toBe(true);
+    expect(contentSecurityPolicy([])).not.toContain("frame-ancestors");
+  });
 });
 
 describe("desktopHtml", () => {

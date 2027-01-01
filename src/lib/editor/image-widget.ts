@@ -1,5 +1,6 @@
 import type { EditorState } from "@codemirror/state";
 import { EditorView, WidgetType } from "@codemirror/view";
+import { resolveImageSource } from "~/lib/markdown/image-source";
 
 type SyntaxNode = ReturnType<typeof import("@codemirror/language").syntaxTree>["topNode"];
 
@@ -62,24 +63,33 @@ export class ImageWidget extends WidgetType {
       ? "cm-live-image-widget cm-live-image-block"
       : "cm-live-image-widget";
 
-    const img = document.createElement("img");
-    img.src = this.info.src;
-    img.alt = this.info.alt;
-    if (this.info.title) img.title = this.info.title;
-    img.draggable = false;
-    img.decoding = "async";
-    img.setAttribute("referrerpolicy", "no-referrer");
-    img.addEventListener("load", () => view.requestMeasure());
-    img.addEventListener("error", () => {
+    const fallback = () => {
       figure.classList.add("cm-live-image-missing");
-      const fallback = document.createElement("span");
-      fallback.className = "cm-live-image-fallback";
-      fallback.textContent = this.info.alt || this.info.src;
-      fallback.title = `Image not found: ${this.info.src}`;
-      img.replaceWith(fallback);
-      view.requestMeasure();
-    });
-    figure.append(img);
+      const placeholder = document.createElement("span");
+      placeholder.className = "cm-live-image-fallback";
+      placeholder.textContent = this.info.alt || this.info.src;
+      placeholder.title = `Image not found: ${this.info.src}`;
+      return placeholder;
+    };
+
+    const source = resolveImageSource(this.info.src);
+    if (source === null) {
+      figure.append(fallback());
+    } else {
+      const img = document.createElement("img");
+      img.setAttribute("referrerpolicy", "no-referrer");
+      img.src = source;
+      img.alt = this.info.alt;
+      if (this.info.title) img.title = this.info.title;
+      img.draggable = false;
+      img.decoding = "async";
+      img.addEventListener("load", () => view.requestMeasure());
+      img.addEventListener("error", () => {
+        img.replaceWith(fallback());
+        view.requestMeasure();
+      });
+      figure.append(img);
+    }
 
     if (this.block && this.info.alt) {
       const caption = document.createElement("span");

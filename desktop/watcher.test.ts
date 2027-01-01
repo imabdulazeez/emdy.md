@@ -55,6 +55,13 @@ describe("isOutsideChange", () => {
     expect(isOutsideChange("photo.png", log)).toBe(false);
   });
 
+  it("ignores the app's catalog and trash, which live under the hidden metadata folder", () => {
+    const log = createWriteLog(() => 0);
+    expect(isOutsideChange(".emdy/index.json", log)).toBe(false);
+    expect(isOutsideChange(".emdy/trash/abc123.md", log)).toBe(false);
+    expect(isOutsideChange(".emdy/trash/index.json", log)).toBe(false);
+  });
+
   it("only reacts to the names a caller cares about when given a filter", () => {
     const log = createWriteLog(() => 0);
     const relevant = (name: string) => name === "Plan.markdown";

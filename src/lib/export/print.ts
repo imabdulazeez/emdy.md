@@ -77,6 +77,7 @@ export function buildPrintDocument(
     `<html lang="${escapeHtml(lang)}" data-theme="light" data-font="${escapeHtml(font)}">`,
     "<head>",
     '<meta charset="utf-8">',
+    '<meta name="referrer" content="no-referrer">',
     `<title>${escapeHtml(title)}</title>`,
     styles,
     `<style>${PRINT_STYLES}</style>`,

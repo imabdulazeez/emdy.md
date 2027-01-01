@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import type { Locator } from "@playwright/test";
-import { test, expect, seedLibrary } from "./fixtures";
+import { test, expect, seedLibrary, TEST_DOCUMENTS } from "./fixtures";
 
 declare global {
   interface Window {
@@ -210,14 +211,24 @@ test("corrupt stored settings fall back to defaults without errors", async ({ pa
   await expect(editor).toContainText("Still editable");
 });
 
-test("an outline jump remains anchored when a bundled image finishes loading", async ({ page }) => {
+test("an outline jump remains anchored when a remote image finishes loading", async ({ page }) => {
   const imageReady = Promise.withResolvers<void>();
-  await page.route("**/logo.svg", async (route) => {
+  const remoteLogo = "https://images.emdy.test/emdy-logo.svg";
+  await page.route(remoteLogo, async (route) => {
     await imageReady.promise;
-    await route.fallback();
+    await route.fulfill({
+      status: 200,
+      contentType: "image/svg+xml",
+      body: readFileSync("dist/logo.svg"),
+    });
   });
   await page.setViewportSize({ width: 1600, height: 900 });
-  await seedLibrary(page);
+  const [welcome, ...rest] = TEST_DOCUMENTS;
+  expect(welcome.text).toContain("![The emdy logo](/logo.svg)");
+  await seedLibrary(page, [
+    { ...welcome, text: welcome.text.replace("(/logo.svg)", `(${remoteLogo})`) },
+    ...rest,
+  ]);
   await expect(page.getByRole("textbox", { name: "Markdown editor", exact: true })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+3");
   const reader = page.getByRole("document", { name: "Preview", exact: true });
