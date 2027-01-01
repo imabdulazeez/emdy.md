@@ -1,4 +1,4 @@
-import { render, screen } from "@solidjs/testing-library";
+import { render, screen, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { flush } from "solid-js";
@@ -105,7 +105,9 @@ describe("Outline", () => {
       ]),
     );
     render(() => <Outline />);
-    const buttons = screen.getAllByRole("button");
+    const buttons = within(screen.getByRole("navigation", { name: "Outline" })).getAllByRole(
+      "button",
+    );
     expect(buttons.map((b) => b.textContent)).toEqual(["One", "Two", "Three"]);
     expect(buttons[0].style.getPropertyValue("--outline-depth")).toBe("0");
     expect(buttons[1].style.getPropertyValue("--outline-depth")).toBe("1");
@@ -208,5 +210,14 @@ describe("Outline", () => {
     flush(() => setOutline([{ level: 1, text: "", line: 1 }]));
     render(() => <Outline />);
     expect(screen.getByRole("button", { name: "Untitled heading" })).toBeInTheDocument();
+  });
+
+  it("shows the Linked from section beneath the outline", () => {
+    render(() => <Outline />);
+    const aside = screen.getByRole("complementary", { name: "Contents" });
+    expect(within(aside).getByRole("button", { name: "Linked from" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
   });
 });
