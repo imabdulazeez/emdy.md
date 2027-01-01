@@ -55,6 +55,7 @@ export interface CollectOptions {
 }
 
 export const SNIPPET_LENGTH = 120;
+const SNIPPET_CONTEXT = 1000;
 
 const EXCLUDED_NODES = new Set([
   "Link",
@@ -156,10 +157,16 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 }
 
+function wordPattern(word: string): string {
+  const forms = new Set([word, word.normalize("NFC"), word.normalize("NFD")]);
+  const sources = [...forms].map(escapeRegExp);
+  return sources.length === 1 ? sources[0] : `(?:${sources.join("|")})`;
+}
+
 export function mentionPattern(title: string): RegExp | null {
-  const words = title.normalize("NFC").trim().split(/\s+/).filter(Boolean);
+  const words = title.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return null;
-  const body = words.map(escapeRegExp).join(String.raw`(?:[^\S\n]+|[^\S\n]*\n[^\S\n]*)`);
+  const body = words.map(wordPattern).join(String.raw`(?:[^\S\n]+|[^\S\n]*\n[^\S\n]*)`);
   return new RegExp(`(?<!${WORD})${body}(?!${WORD})`, "giu");
 }
 
@@ -227,16 +234,24 @@ export function snippetAt(text: string, from: number, to: number, limit = SNIPPE
   const newline = text.indexOf("\n", to);
   const lineEnd = newline === -1 ? text.length : newline;
   const start = Math.min(from, lineStart + blockPrefix(text.slice(lineStart, from)));
-  let before = plainText(text.slice(start, from)).trimStart();
+  const contextStart = Math.max(start, from - SNIPPET_CONTEXT);
+  const contextEnd = Math.min(lineEnd, to + SNIPPET_CONTEXT);
+  let before = plainText(text.slice(contextStart, from)).trimStart();
   const match = plainText(text.slice(from, to)).trim();
-  let after = plainText(text.slice(to, lineEnd)).trimEnd();
+  let after = plainText(text.slice(to, contextEnd)).trimEnd();
   const room = Math.max(0, limit - match.length);
-  if (before.length + after.length <= room) return { before, match, after };
+  if (before.length + after.length <= room)
+    return {
+      before: contextStart > start ? `…${before}` : before,
+      match,
+      after: contextEnd < lineEnd ? `${after}…` : after,
+    };
   const keepBefore = Math.min(before.length, Math.max(Math.floor(room * 0.4), room - after.length));
   const keepAfter = Math.min(after.length, room - keepBefore);
-  if (keepBefore < before.length)
+  if (keepBefore < before.length || contextStart > start)
     before = `…${trimStartAtWord(before.slice(before.length - keepBefore))}`;
-  if (keepAfter < after.length) after = `${trimEndAtWord(after.slice(0, keepAfter))}…`;
+  if (keepAfter < after.length || contextEnd < lineEnd)
+    after = `${trimEndAtWord(after.slice(0, keepAfter))}…`;
   return { before, match, after };
 }
 

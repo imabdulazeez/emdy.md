@@ -146,6 +146,13 @@ describe("mention detection", () => {
   it("has no pattern for a blank title", () => {
     expect(mentionPattern("   ")).toBeNull();
   });
+
+  it("matches composed and decomposed accents in either the title or the text", () => {
+    const composed = "Caf\u00e9";
+    const decomposed = "Cafe\u0301";
+    for (const title of [composed, decomposed])
+      expect(mentionsIn(`${composed} then ${decomposed}`, title)).toEqual([composed, decomposed]);
+  });
 });
 
 describe("snippetAt and plainText", () => {
@@ -168,6 +175,24 @@ describe("snippetAt and plainText", () => {
     expect(snippet.before.startsWith("…")).toBe(true);
     expect(snippet.after.endsWith("…")).toBe(true);
     expect(snippet.before.length + snippet.after.length).toBeLessThanOrEqual(56);
+  });
+
+  it("formats only the context near the match on a very long line", () => {
+    const text = `${"[".repeat(200_000)} TARGET ${"[".repeat(200_000)}`;
+    const from = text.indexOf("TARGET");
+    const started = performance.now();
+    const snippet = snippetAt(text, from, from + 6);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(snippet.match).toBe("TARGET");
+    expect(snippet.before.startsWith("…")).toBe(true);
+    expect(snippet.after.endsWith("…")).toBe(true);
+  });
+
+  it("marks context cut before formatting even when little text is left", () => {
+    const image = `![a](${"x".repeat(1500)})`;
+    const text = `start ${image} TARGET end`;
+    const from = text.indexOf("TARGET");
+    expect(snippetAt(text, from, from + 6).before.startsWith("…")).toBe(true);
   });
 
   it("strips Markdown syntax and table pipes", () => {

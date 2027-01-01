@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@solidjs/testing-library";
+import { render, screen, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
@@ -94,13 +94,13 @@ describe("Backlinks", () => {
   });
 
   it("opens the linking document beside this one on a split click", async () => {
+    const user = userEvent.setup();
     render(() => <Backlinks frame={noFrame} />);
     const list = await linkedFrom();
-    const mac = isMacPlatform();
-    fireEvent.click(within(list).getByRole("button", { name: "Beta" }), {
-      metaKey: mac,
-      ctrlKey: !mac,
-    });
+    const modifier = isMacPlatform() ? "Meta" : "Control";
+    await user.keyboard(`{${modifier}>}`);
+    await user.click(within(list).getByRole("button", { name: "Beta" }));
+    await user.keyboard(`{/${modifier}}`);
     flush();
     expect(activeDocumentId()).toBe("beta01");
     expect(peekSplitLayout()?.other).toBe("target");
