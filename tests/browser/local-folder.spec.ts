@@ -79,7 +79,7 @@ test("an opt-in folder library keeps documents as files in the chosen folder and
   await page
     .getByRole("button", { name: "Document title: Untitled. Click to rename", exact: true })
     .click();
-  const titleField = page.getByRole("textbox", { name: "Document title", exact: true });
+  const titleField = page.getByRole("combobox", { name: "Document title", exact: true });
   await titleField.fill("Folder draft");
   await titleField.press("Enter");
   const editor = page.getByRole("textbox", { name: "Markdown editor", exact: true });
@@ -243,7 +243,7 @@ test("an edit journaled by a folder library waits for that folder instead of lan
   await page
     .getByRole("button", { name: "Document title: Untitled. Click to rename", exact: true })
     .click();
-  const titleField = page.getByRole("textbox", { name: "Document title", exact: true });
+  const titleField = page.getByRole("combobox", { name: "Document title", exact: true });
   await titleField.fill("Folder journal");
   await titleField.press("Enter");
   const editor = page.getByRole("textbox", { name: "Markdown editor", exact: true });
