@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { contrast } from "../../src/lib/themes/color";
 import { BUILT_IN_THEMES, DEFAULT_THEME } from "../../src/lib/themes/palettes";
 import { test, expect, seedLibrary } from "./fixtures";
 
@@ -10,6 +11,7 @@ declare global {
 }
 
 const sage = BUILT_IN_THEMES.find((theme) => theme.id === "sage")!;
+const sepia = BUILT_IN_THEMES.find((theme) => theme.id === "sepia")!;
 
 const rgb = (hex: string) => {
   const value = Number.parseInt(hex.slice(1), 16);
@@ -89,6 +91,32 @@ test("a built-in theme paints the app and survives a reload from first paint", a
     frames.filter((frame) => !expected.has(frame)),
     "palette colours must change together with the appearance so the crossfade starts from the old palette",
   ).toEqual([]);
+});
+
+test("section labels paint in the muted colour at WCAG AA contrast in both appearances", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.emulateMedia({ colorScheme: "light" });
+  await seedLibrary(page);
+  await openSettings(page);
+  const gallery = page.getByRole("radiogroup", { name: "Theme", exact: true });
+  await gallery.getByRole("radio", { name: "Sepia", exact: true }).click();
+  await expect.poll(() => bodyBackground(page)).toBe(rgb(sepia.light.canvas));
+  const label = page.getByRole("heading", { name: "Preferences", exact: true });
+
+  for (const appearance of ["light", "dark"] as const) {
+    if (appearance === "dark") {
+      await page.getByRole("button", { name: "Dark theme", exact: true }).click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+      await expect.poll(() => bodyBackground(page)).toBe(rgb(sepia.dark.canvas));
+    }
+    const colors = sepia[appearance];
+    await expect(label).toHaveCSS("color", rgb(colors["text-muted"]));
+    expect((await rootColor(page, "text-muted")).trim()).toBe(colors["text-muted"]);
+    expect(contrast(colors["text-muted"], colors.surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(colors["text-muted"], colors.canvas)).toBeGreaterThanOrEqual(4.5);
+  }
 });
 
 test("a custom theme previews live, persists, and can be deleted", async ({ page }) => {

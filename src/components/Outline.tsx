@@ -47,7 +47,7 @@ export default function Outline() {
         <Show
           when={outline().length > 0}
           fallback={
-            <p class="px-2 text-[12px] leading-relaxed text-text-faint">
+            <p class="px-2 text-[12px] leading-relaxed text-text-muted">
               Headings will appear here as you write.
             </p>
           }

@@ -1,7 +1,12 @@
 import { onSettled, Show } from "solid-js";
 import { describeImport } from "~/lib/storage/archive";
 import { cn } from "~/lib/utils";
-import { dismissImportStatus, importStatus, type ImportStatus as Outcome } from "~/state/library";
+import {
+  dismissImportStatus,
+  importStatus,
+  resetImportStatus,
+  type ImportStatus as Outcome,
+} from "~/state/library";
 import { Icon } from "./icons";
 
 export interface ImportStatusProps {
@@ -16,8 +21,8 @@ export function describeOutcome(outcome: Outcome): string {
 
 export default function ImportStatus(props: ImportStatusProps) {
   onSettled(() => {
-    dismissImportStatus();
-    return dismissImportStatus;
+    resetImportStatus();
+    return resetImportStatus;
   });
 
   return (
@@ -27,7 +32,7 @@ export default function ImportStatus(props: ImportStatusProps) {
           role={outcome().kind === "error" ? "alert" : "status"}
           data-testid="import-status"
           class={cn(
-            "flex items-start gap-1 rounded-[8px] py-1.5 pr-1 pl-2.5 text-[12px] text-text",
+            "flex items-start gap-1 rounded-lg py-1.5 pr-1 pl-2.5 text-[12px] text-text",
             outcome().kind === "error" ? "bg-danger-soft" : "bg-surface-raised",
             props.class,
           )}

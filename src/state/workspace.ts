@@ -92,6 +92,18 @@ const otherFolders = createPersistedSignal<boolean>({
   parse: isFlag,
 });
 
+const sidebar = createPersistedSignal<boolean>({
+  key: storageKey("workspace", "sidebar-collapsed"),
+  fallback: false,
+  parse: isFlag,
+});
+
+const tags = createPersistedSignal<boolean>({
+  key: storageKey("workspace", "tags-collapsed"),
+  fallback: false,
+  parse: isFlag,
+});
+
 const split = createPersistedSignal<SplitLayout | null>({
   key: storageKey("workspace", "split"),
   fallback: null,
@@ -127,6 +139,20 @@ export const otherFoldersCollapsed = otherFolders.value;
 
 export function setOtherFoldersCollapsed(collapsed: boolean): void {
   if (otherFolders.peek() !== collapsed) otherFolders.set(collapsed);
+}
+export const sidebarCollapsed = sidebar.value;
+
+export function peekSidebarCollapsed(): boolean {
+  return sidebar.peek();
+}
+
+export function setSidebarCollapsed(collapsed: boolean): void {
+  if (sidebar.peek() !== collapsed) sidebar.set(collapsed);
+}
+export const tagsCollapsed = tags.value;
+
+export function setTagsCollapsed(collapsed: boolean): void {
+  if (tags.peek() !== collapsed) tags.set(collapsed);
 }
 export const documentPositions = positions.value;
 export const pinnedDocumentIds = pins.value;
@@ -195,6 +221,8 @@ export function resetWorkspaceState(): void {
   positions.reset();
   pins.reset();
   otherFolders.reset();
+  sidebar.reset();
+  tags.reset();
   split.reset();
   ratio.reset();
 }

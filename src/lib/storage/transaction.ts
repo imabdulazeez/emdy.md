@@ -10,6 +10,14 @@ import { isNotFoundError, type Directory } from "./directory";
 import { isMarkdownFile } from "./filenames";
 import { byteLength, hashText } from "./hash";
 import { acknowledgeJournal, isJournalSnapshot, type JournalSnapshot } from "./journal";
+import {
+  isTrashFilename,
+  isTrashItems,
+  openTrash,
+  serializeTrash,
+  TRASH_FILE,
+  type TrashChange,
+} from "./trash";
 
 export const TRANSACTION_FILE = "pending.json";
 
@@ -18,6 +26,31 @@ export interface Transaction {
   writes: { file: string; text: string }[];
   removes: string[];
   journals: JournalSnapshot[];
+  trash?: TrashChange;
+}
+
+export function isTrashChange(value: unknown): value is TrashChange {
+  if (typeof value !== "object" || value === null) return false;
+  const change = value as Record<string, unknown>;
+  if (
+    !isTrashItems(change.items) ||
+    !Array.isArray(change.writes) ||
+    !Array.isArray(change.removes)
+  )
+    return false;
+  const items = new Map(change.items.map((item) => [item.trashFile, item]));
+  const writes = change.writes as unknown[];
+  return (
+    writes.every((write: unknown) => {
+      if (typeof write !== "object" || write === null) return false;
+      const item = write as Record<string, unknown>;
+      if (!isTrashFilename(item.file) || typeof item.text !== "string") return false;
+      const entry = items.get(item.file);
+      return entry?.hash === hashText(item.text) && entry.size === byteLength(item.text);
+    }) &&
+    new Set(writes.map((write) => (write as { file: string }).file)).size === writes.length &&
+    change.removes.every((file: unknown) => isTrashFilename(file) && !items.has(file))
+  );
 }
 
 function isFilename(value: unknown): value is string {
@@ -50,7 +83,8 @@ export function isTransaction(value: unknown): value is Transaction {
   return (
     new Set(writes.map((write) => write.file)).size === writes.length &&
     transaction.removes.every((file: unknown) => isFilename(file) && !entries.has(file)) &&
-    transaction.journals.every(isJournalSnapshot)
+    transaction.journals.every(isJournalSnapshot) &&
+    (transaction.trash === undefined || isTrashChange(transaction.trash))
   );
 }
 
@@ -73,6 +107,12 @@ async function finishTransaction(
     if (!recovering || (await readOptional(directory, file)) !== text)
       await directory.write(file, text);
   }
+  const trash = transaction.trash;
+  const bin = trash ? await openTrash(directory) : null;
+  if (trash && bin)
+    for (const { file, text } of trash.writes) {
+      if (!recovering || (await readOptional(bin, file)) !== text) await bin.write(file, text);
+    }
   for (const file of transaction.removes) {
     try {
       await directory.remove(file);
@@ -90,6 +130,16 @@ async function finishTransaction(
     return info ? { ...entry, synced: info.lastModified } : entry;
   });
   await metadata.write(CATALOG_FILE, serializeCatalog(documents));
+  if (trash && bin) {
+    await bin.write(TRASH_FILE, serializeTrash(trash.items));
+    for (const file of trash.removes) {
+      try {
+        await bin.remove(file);
+      } catch (error) {
+        if (!isNotFoundError(error)) throw error;
+      }
+    }
+  }
   for (const journal of transaction.journals) acknowledgeJournal(journal);
   await metadata.remove(TRANSACTION_FILE);
   return documents;

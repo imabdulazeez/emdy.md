@@ -15,6 +15,7 @@ import { dateSuggestions, formatDate } from "~/lib/dates";
 import { documentLink, headingLink } from "~/lib/markdown/document-links";
 import { mentionQuery } from "~/lib/mention-query";
 import { headingSlugs } from "~/lib/route";
+import { tagKey } from "~/lib/tags";
 import { readOutline } from "./outline";
 
 type SyntaxNode = ReturnType<typeof syntaxTree>["topNode"];
@@ -50,14 +51,24 @@ export interface Trigger {
   query: string;
 }
 
+export interface TagOption {
+  name: string;
+  count: number;
+}
+
+export type TagSource = () => readonly TagOption[];
+
 export const HEADING_MENTION = "@#";
 export const RECENT_DOCUMENT_LIMIT = 5;
 export const DOCUMENT_MATCH_LIMIT = 8;
+export const TAG_MATCH_LIMIT = 8;
 
 const DATES: CompletionSection = { name: "Dates", rank: 0 };
 const DOCUMENTS: CompletionSection = { name: "Documents", rank: 1 };
 const THIS_DOCUMENT: CompletionSection = { name: "This document", rank: 2 };
 const HEADINGS: CompletionSection = { name: "Headings", rank: 0 };
+
+const TAG_TRIGGER = /(?<=^|[\s(["'“‘*_~,;>])#(\p{L}[\p{L}\p{M}\p{N}_\-/]{0,63})$/u;
 
 const SLASH = /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?|>\s*)*\/([\p{L}\p{N} -]{0,24})$/u;
 
@@ -107,6 +118,13 @@ export function slashTrigger(state: EditorState, pos: number): Trigger | null {
   const match = SLASH.exec(textBefore(state, pos));
   if (!match) return null;
   const from = pos - match[1].length - 1;
+  return isProse(state, from) ? { from, query: match[1] } : null;
+}
+
+export function tagTrigger(state: EditorState, pos: number): Trigger | null {
+  const match = TAG_TRIGGER.exec(textBefore(state, pos));
+  if (!match) return null;
+  const from = pos - match[0].length;
   return isProse(state, from) ? { from, query: match[1] } : null;
 }
 
@@ -228,6 +246,41 @@ export function mentionCompletions(source: MentionSource): CompositionSource {
   };
 }
 
+/** Tags that contain the query, other than the one already typed: prefix matches first, then by use. */
+export function tagOptions(tags: readonly TagOption[], query: string): Completion[] {
+  const wanted = tagKey(query);
+  const scored: { tag: TagOption; score: number }[] = [];
+  for (const tag of tags) {
+    const key = tagKey(tag.name);
+    if (key === wanted) continue;
+    const index = key.indexOf(wanted);
+    if (index === -1) continue;
+    scored.push({ tag, score: index === 0 ? 0 : /[/\-_]/.test(key[index - 1]) ? 1 : 2 });
+  }
+  return scored
+    .sort(
+      (a, b) =>
+        a.score - b.score || b.tag.count - a.tag.count || a.tag.name.localeCompare(b.tag.name),
+    )
+    .slice(0, TAG_MATCH_LIMIT)
+    .map(({ tag }) => ({
+      label: `#${tag.name}`,
+      detail: String(tag.count),
+      apply: `#${tag.name}`,
+      type: "tag",
+    }));
+}
+
+export function tagCompletions(source: TagSource): CompositionSource {
+  return (context: CompletionContext): CompletionResult | null => {
+    const trigger = tagTrigger(context.state, context.pos);
+    if (!trigger) return null;
+    const options = tagOptions(source(), trigger.query);
+    if (options.length === 0) return null;
+    return { from: trigger.from, to: context.pos, options, filter: false };
+  };
+}
+
 function runSlashCommand(command: SlashCommand) {
   return (view: EditorView, _completion: Completion, from: number, to: number) => {
     view.dispatch({ changes: { from: from - 1, to, insert: "" }, userEvent: "delete" });
@@ -286,6 +339,7 @@ export const EMPTY_MENTION_SOURCE: MentionSource = {
 
 export interface ComposerOptions {
   mentions?: MentionSource;
+  tags?: TagSource;
   commands: readonly SlashCommand[];
 }
 
@@ -295,6 +349,7 @@ export function composerCompletion(options: ComposerOptions): Extension {
     autocompletion({
       override: [
         mentionCompletions(options.mentions ?? EMPTY_MENTION_SOURCE),
+        ...(options.tags ? [tagCompletions(options.tags)] : []),
         slashCompletions(options.commands),
       ],
       defaultKeymap: false,

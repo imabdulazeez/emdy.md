@@ -81,7 +81,7 @@ export default function ShortcutsPanel() {
             <For each={SHORTCUT_GROUPS}>
               {(group) => (
                 <section aria-labelledby={`shortcuts-group-${group}`}>
-                  <h3 id={`shortcuts-group-${group}`} class="mb-2 text-[12px] text-text-faint">
+                  <h3 id={`shortcuts-group-${group}`} class="mb-2 text-[12px] text-text-muted">
                     {group}
                   </h3>
                   <dl class="flex flex-col gap-1.5">

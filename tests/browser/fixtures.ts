@@ -10,6 +10,7 @@ export interface ObservedRequest {
   resourceType: string;
   url: string;
   referer: string | null;
+  fromServiceWorker: boolean;
 }
 
 const observed = new WeakMap<BrowserContext, ObservedRequest[]>();
@@ -43,16 +44,22 @@ export const test = base.extend<{ requests: ObservedRequest[] }>({
         resourceType: request.resourceType(),
         url: request.url(),
         referer: headers.referer ?? null,
+        fromServiceWorker: request.serviceWorker() !== null,
       });
       const navigation = request.isNavigationRequest() && url.pathname === "/";
       const asset =
         assets.has(url.pathname) &&
-        ["script", "stylesheet", "font", "image", "other"].includes(request.resourceType());
+        ["script", "stylesheet", "font", "image", "manifest", "other"].includes(
+          request.resourceType(),
+        );
+      const precache =
+        (request.serviceWorker() !== null || url.pathname === "/sw.js") &&
+        (url.pathname === "/" || assets.has(url.pathname));
       if (
         url.origin === origin &&
         request.method() === "GET" &&
         !url.search &&
-        (navigation || asset)
+        (navigation || asset || precache)
       ) {
         await route.continue();
         return;

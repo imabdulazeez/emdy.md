@@ -56,12 +56,10 @@ function EditorPane(props: EditorPaneProps) {
             "relative flex h-8 shrink-0 items-center gap-2 border-b border-border pr-1.5 pl-3 text-[12px] max-md:hidden",
             focusMode() && "h-11",
             focusMode() && "desktop-mac:h-13 desktop-mac:pt-2",
-            focusMode() &&
-              props.position === 0 &&
-              "desktop-mac:pl-[var(--traffic-light-inset,6rem)]",
+            focusMode() && props.position === 0 && "desktop-mac:pl-(--traffic-light-inset,6rem)",
             props.pane.active
               ? "text-text after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-accent"
-              : "text-text-faint",
+              : "text-text-muted",
           )}
           data-window-drag={focusMode() ? "" : undefined}
           onPointerDown={(event) => {

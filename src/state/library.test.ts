@@ -1,3 +1,4 @@
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createRoot, flush } from "solid-js";
 import { parseArchive, serializeArchive } from "~/lib/storage/archive";
@@ -26,22 +27,42 @@ import {
   dismissImportStatus,
   downloadLibrary,
   exportLibrary,
+  exportLibraryZip,
   flushLibrary,
   importLibraryFile,
+  importLibraryFiles,
   importLibraryText,
   importStatus,
   libraryFolderName,
+  readImportFiles,
+  resetImportStatus,
   libraryStatus,
+  purgeTrash,
+  restoreDocument,
+  trashDocument,
+  trashedDocuments,
   librarySaveError,
   retryLibrarySave,
   refreshLibrary,
+  reopenLibrary,
   resetLibraryState,
   startLibrary,
   trackLibrary,
   useLibraryDirectory,
+  UNREADABLE_ZIP_MESSAGE,
+  UNSUPPORTED_FILES_MESSAGE,
   type TrackingWindow,
 } from "./library";
-import { lastDocumentId, resetWorkspaceState } from "./workspace";
+import { resetTagState, setTagFilter, tagFilter } from "./tags";
+import {
+  documentPosition,
+  isPinned,
+  lastDocumentId,
+  pinDocument,
+  resetWorkspaceState,
+  savePosition,
+} from "./workspace";
+import { TRASH_DIRECTORY, TRASH_FILE } from "~/lib/storage/trash";
 import { hashText } from "~/lib/storage/hash";
 import { clearJournal, readJournal, writeJournal } from "~/lib/storage/journal";
 
@@ -57,6 +78,7 @@ afterEach(() => {
   clearDocumentState();
   resetWorkspaceState();
   resetEditorApiState();
+  resetTagState();
   clearJournal();
 });
 
@@ -358,6 +380,16 @@ describe("library startup", () => {
     await startLibrary();
     flush();
     expect(libraryStatus()).toEqual({ kind: "error", message: "disk on fire" });
+  });
+
+  it("clears the tag filter when the library is reopened", async () => {
+    await storage();
+    await startLibrary();
+    flush(() => setTagFilter("work"));
+    await reopenLibrary();
+    flush();
+    expect(libraryStatus()).toEqual({ kind: "ready" });
+    expect(tagFilter()).toBeNull();
   });
 });
 
@@ -854,6 +886,189 @@ describe("export and import", () => {
     expect(importStatus()).toBeNull();
   });
 
+  it("drops the outcome of an import whose status surface went away before it finished", async () => {
+    await storage();
+    await startLibrary();
+    flush();
+    const pending = importLibraryFiles([new File(["# Moved on"], "Moved on.md")]);
+    flush(() => resetImportStatus());
+    await pending;
+    flush();
+    expect(importStatus()).toBeNull();
+    expect(documents().some((doc) => doc.title === "Moved on")).toBe(true);
+  });
+
+  it("imports Markdown files as new documents titled after their file names", async () => {
+    const browser = await storage();
+    await startLibrary();
+    flush();
+    track(trackingWindow());
+    flush();
+    const lastModified = new Date(2026, 2, 4, 9).getTime();
+    await importLibraryFiles([
+      new File(["\uFEFF# Trip\n\nLisbon ☀️"], "Trip to Lisbon.md", {
+        type: "text/markdown",
+        lastModified,
+      }),
+      new File(["a\r\nb"], "Meeting notes.markdown", { lastModified }),
+      new File([TEST_DOCUMENTS[2].text], "Reading list.md"),
+      new File(["another reading list"], "Reading list.md"),
+    ]);
+    flush();
+    expect(importStatus()).toEqual({ kind: "imported", imported: 3, skipped: 1 });
+    const trip = documents().find((doc) => doc.title === "Trip to Lisbon")!;
+    expect(trip.text).toBe("# Trip\n\nLisbon ☀️");
+    expect(trip.modified).toBe(lastModified);
+    expect(currentLibrary()!.entry(trip.id)).toMatchObject({
+      created: lastModified,
+      modified: lastModified,
+    });
+    expect(browser.files()["Trip to Lisbon.md"]).toBe("# Trip\n\nLisbon ☀️");
+    expect(browser.files()["Meeting notes.md"]).toBe("a\r\nb");
+    expect(browser.files()["Reading list.md"]).toBe(TEST_DOCUMENTS[2].text);
+    expect(browser.files()["Reading list 2.md"]).toBe("another reading list");
+    expect(documents()).toHaveLength(TEST_DOCUMENTS.length + 3);
+    expect(activeDocumentId()).toBe("welcom");
+  });
+
+  it("imports a mix of exports and Markdown files and counts what it left out", async () => {
+    const browser = await storage();
+    await startLibrary();
+    flush();
+    await importLibraryFiles([
+      archiveFile(
+        serializeArchive(
+          [{ id: "fresh0", title: "From export", text: "json", created: 1, modified: 2 }],
+          3,
+        ),
+      ),
+      new File(["# Loose"], "Loose.md"),
+      new File(["pixels"], "photo.png", { type: "image/png" }),
+    ]);
+    flush();
+    expect(importStatus()).toEqual({ kind: "imported", imported: 2, skipped: 0, ignored: 1 });
+    expect(findDocument("fresh0")?.title).toBe("From export");
+    expect(browser.files()["Loose.md"]).toBe("# Loose");
+    expect(browser.files()).not.toHaveProperty("photo.png");
+  });
+
+  it("imports an emdy export saved without its .json extension", async () => {
+    await storage();
+    await startLibrary();
+    flush();
+    await importLibraryFiles([
+      new File(
+        [
+          serializeArchive(
+            [{ id: "fresh0", title: "Renamed export", text: "body", created: 1, modified: 2 }],
+            3,
+          ),
+        ],
+        "emdy-backup",
+      ),
+      new File(["not an export"], "notes", { type: "application/octet-stream" }),
+    ]);
+    flush();
+    expect(importStatus()).toEqual({ kind: "imported", imported: 1, skipped: 0, ignored: 1 });
+    expect(findDocument("fresh0")?.title).toBe("Renamed export");
+  });
+
+  it("rejects a drop with nothing it can import, and a broken export among several files", async () => {
+    const browser = await storage();
+    await startLibrary();
+    flush();
+    const before = { ...browser.files() };
+    await importLibraryFiles([new File(["pixels"], "photo.png", { type: "image/png" })]);
+    flush();
+    expect(importStatus()).toEqual({ kind: "error", message: UNSUPPORTED_FILES_MESSAGE });
+    await importLibraryFiles([new File(["# A"], "A.md"), archiveFile("[]")]);
+    flush();
+    expect(importStatus()).toEqual({ kind: "error", message: "“emdy.json” isn’t an emdy export." });
+    expect(browser.files()).toEqual(before);
+  });
+
+  it("exports every library file into a zip named after the local day", async () => {
+    await storage();
+    await startLibrary();
+    flush();
+    track(trackingWindow());
+    flush();
+    flush(() => setDocText("# Welcome to emdy\n\nzipped body"));
+    await importLibraryFiles([
+      new File(["first"], "Café ☕ notes.md"),
+      new File(["second"], "Café ☕ notes.markdown"),
+    ]);
+    flush();
+    const stamp = new Date(2026, 8, 11, 23, 30).getTime();
+    const { name, bytes } = await exportLibraryZip(() => stamp);
+    expect(name).toBe("emdy-2026-09-11.zip");
+    const entries = unzipSync(bytes);
+    const files = currentLibrary()!.files();
+    expect(Object.keys(entries).sort()).toEqual([...files].sort());
+    expect(Object.keys(entries)).toContain("Café ☕ notes.md");
+    expect(Object.keys(entries)).toContain("Café ☕ notes 2.md");
+    expect(strFromU8(entries["Welcome to emdy.md"])).toBe("# Welcome to emdy\n\nzipped body");
+    expect(strFromU8(entries["Café ☕ notes 2.md"])).toBe("second");
+    expect(Object.keys(entries).some((entry) => entry.startsWith(".emdy"))).toBe(false);
+  });
+
+  it("imports the Markdown files inside a zip and skips the ones already here", async () => {
+    const browser = await storage();
+    await startLibrary();
+    flush();
+    const bytes = zipSync({
+      "Reading list.md": strToU8(TEST_DOCUMENTS[2].text),
+      "folder/Zipped ünïcode.md": strToU8("\uFEFFfrom the zip"),
+      "folder/photo.png": new Uint8Array([1, 2]),
+      ".emdy/index.json": strToU8("{}"),
+    });
+    await importLibraryFiles([
+      new File([bytes as BlobPart], "emdy-2026-09-11.zip", { type: "application/zip" }),
+    ]);
+    flush();
+    expect(importStatus()).toEqual({ kind: "imported", imported: 1, skipped: 1 });
+    expect(browser.files()["Zipped ünïcode.md"]).toBe("from the zip");
+    expect(browser.files()).not.toHaveProperty("photo.png");
+  });
+
+  it("reports a zip it cannot read", async () => {
+    await storage();
+    await startLibrary();
+    flush();
+    await importLibraryFiles([new File(["not a zip"], "broken.zip")]);
+    flush();
+    expect(importStatus()).toEqual({ kind: "error", message: UNREADABLE_ZIP_MESSAGE });
+    await importLibraryFiles([new File(["# A"], "A.md"), new File(["not a zip"], "broken.zip")]);
+    flush();
+    expect(importStatus()).toEqual({
+      kind: "error",
+      message: "“broken.zip” couldn’t be read as a zip file.",
+    });
+  });
+
+  it("does nothing for an empty selection", async () => {
+    await storage();
+    await startLibrary();
+    flush();
+    await importLibraryFiles([]);
+    flush();
+    expect(importStatus()).toBeNull();
+  });
+
+  it("reads Markdown and export files into one batch without touching the library", async () => {
+    const batch = await readImportFiles(
+      [
+        new File(["# One"], "notes/One.md"),
+        new File(["two"], "Two.txt"),
+        new Blob([serializeArchive([], 1)], { type: "application/json" }),
+      ],
+      99,
+    );
+    expect(batch.ignored).toBe(1);
+    expect(batch.documents).toHaveLength(1);
+    expect(batch.documents[0]).toMatchObject({ title: "One", text: "# One" });
+  });
+
   it("refuses to import before the library is ready", async () => {
     await expect(importLibraryText(serializeArchive([], 1))).rejects.toThrow("aren’t ready yet");
   });
@@ -1031,5 +1246,142 @@ describe("automatic titles on disk", () => {
     await flushLibrary();
     expect(findDocument("welcom")?.title).toBe("Welcome to emdy");
     expect(browser.files()["Welcome to emdy.md"]).toBe("# Rewritten in another tab");
+  });
+});
+
+describe("library trash", () => {
+  const trashFiles = (directory: MemoryDirectory) =>
+    directory.childDirectory(CATALOG_DIRECTORY)?.childDirectory(TRASH_DIRECTORY)?.files() ?? {};
+
+  it("moves a deleted document to the trash and undoes it with the same id, content, pin, and cursor", async () => {
+    const browser = await storage();
+    await startLibrary();
+    flush();
+    track(trackingWindow());
+    flush();
+    flush(() => {
+      pinDocument("weekly");
+      savePosition("weekly", { anchor: 4, head: 4, line: 2 });
+    });
+    const text = findDocument("weekly")!.text;
+    let removed: ReturnType<typeof trashDocument> = null;
+    flush(() => (removed = trashDocument("weekly")));
+    expect(removed).toMatchObject({ id: "weekly", title: "Weekly sync — product" });
+    await flushLibrary();
+    expect(findDocument("weekly")).toBeUndefined();
+    expect(browser.files()["Weekly sync — product.md"]).toBeUndefined();
+    expect(trashFiles(browser)["weekly.md"]).toBe(text);
+    expect(trashedDocuments().map((item) => [item.id, item.pinned])).toEqual([["weekly", true]]);
+    expect(isPinned("weekly")).toBe(true);
+    expect(documentPosition("weekly")).toEqual({ anchor: 4, head: 4, line: 2 });
+
+    expect(await restoreDocument("weekly")).toBe("weekly");
+    expect(documents().map((doc) => doc.id)).toEqual(TEST_DOCUMENTS.map((doc) => doc.id));
+    expect(findDocument("weekly")?.text).toBe(text);
+    expect(browser.files()["Weekly sync — product.md"]).toBe(text);
+    expect(trashedDocuments()).toEqual([]);
+    expect(trashFiles(browser)["weekly.md"]).toBeUndefined();
+    expect(isPinned("weekly")).toBe(true);
+    expect(documentPosition("weekly")).toEqual({ anchor: 4, head: 4, line: 2 });
+  });
+
+  it("trashes the editor's unpublished text rather than the last saved copy", async () => {
+    const browser = await storage();
+    await startLibrary();
+    flush();
+    track(trackingWindow());
+    flush();
+    registerEditorApi({
+      flush: () => saveDocumentText("welcom", "# Welcome to emdy\n\ntyped last"),
+    } as never);
+    flush(() => trashDocument("welcom"));
+    await flushLibrary();
+    expect(trashFiles(browser)["welcom.md"]).toBe("# Welcome to emdy\n\ntyped last");
+    expect(browser.files()["Welcome to emdy.md"]).toBeUndefined();
+  });
+
+  it("keeps a trashed document's workspace state across a restart until it is purged", async () => {
+    await storage();
+    await startLibrary();
+    flush();
+    track(trackingWindow());
+    flush();
+    flush(() => {
+      pinDocument("readng");
+      savePosition("readng", { anchor: 1, head: 1, line: 0 });
+    });
+    flush(() => trashDocument("readng"));
+    await flushLibrary();
+    await startLibrary();
+    flush();
+    expect(trashedDocuments().map((item) => item.id)).toEqual(["readng"]);
+    expect(documentPosition("readng")).toBeDefined();
+    expect(isPinned("readng")).toBe(true);
+
+    expect(await purgeTrash(["readng"])).toEqual(["readng"]);
+    expect(trashedDocuments()).toEqual([]);
+    expect(documentPosition("readng")).toBeUndefined();
+    expect(isPinned("readng")).toBe(false);
+    expect(await restoreDocument("readng")).toBeNull();
+  });
+
+  it("empties the trash", async () => {
+    const browser = await storage();
+    await startLibrary();
+    flush();
+    track(trackingWindow());
+    flush();
+    flush(() => {
+      trashDocument("readng");
+      trashDocument("ideas0");
+    });
+    await flushLibrary();
+    expect(trashedDocuments()).toHaveLength(2);
+    expect((await purgeTrash()).sort()).toEqual(["ideas0", "readng"]);
+    expect(Object.keys(trashFiles(browser))).toEqual([TRASH_FILE]);
+  });
+
+  it("leaves the trash out of exports", async () => {
+    await storage();
+    await startLibrary();
+    flush();
+    track(trackingWindow());
+    flush();
+    flush(() => trashDocument("ideas0"));
+    await flushLibrary();
+    const archive = parseArchive((await exportLibrary()).text)!;
+    expect(archive.documents.map((doc) => doc.id)).not.toContain("ideas0");
+    expect(trashDocument("absent")).toBeNull();
+  });
+
+  it("never gives a new document the id of a trashed one", async () => {
+    await storage();
+    await startLibrary();
+    flush();
+    track(trackingWindow());
+    flush();
+    flush(() => trashDocument("weekly"));
+    await flushLibrary();
+    const draws = [
+      [22, 4, 4, 10, 11, 24],
+      [5, 17, 4, 18, 7, 27],
+    ];
+    const random = vi.spyOn(crypto, "getRandomValues").mockImplementation(((array: Uint8Array) => {
+      array.set(draws.shift() ?? [0, 0, 0, 0, 0, 0]);
+      return array;
+    }) as never);
+    try {
+      let id = "";
+      flush(() => (id = createDocument("New").id));
+      expect(id).toBe("fresh1");
+    } finally {
+      random.mockRestore();
+    }
+    expect(await restoreDocument("weekly")).toBe("weekly");
+  });
+
+  it("ignores trash actions before the library is ready", async () => {
+    expect(await restoreDocument("welcom")).toBeNull();
+    expect(await purgeTrash()).toEqual([]);
   });
 });

@@ -74,7 +74,7 @@ test.describe("in a time zone far ahead of UTC", () => {
         exact: true,
       })
       .click();
-    const titleBox = page.getByRole("textbox", { name: "Document title", exact: true });
+    const titleBox = page.getByRole("combobox", { name: "Document title", exact: true });
     await titleBox.fill("Journal review");
     await titleBox.press("Home");
     for (let step = 0; step < "Journal ".length; step++) await titleBox.press("ArrowRight");
@@ -130,7 +130,7 @@ test("document links open from the read-only preview without a request and follo
   await page
     .getByRole("button", { name: "Document title: Untitled. Click to rename", exact: true })
     .click();
-  const titleBox = page.getByRole("textbox", { name: "Document title", exact: true });
+  const titleBox = page.getByRole("combobox", { name: "Document title", exact: true });
   await titleBox.fill("Zebra links hub");
   await titleBox.press("Enter");
 
@@ -235,7 +235,7 @@ test("a relative link in a table cell opens in the app from the editable preview
   await page
     .getByRole("button", { name: "Document title: Untitled. Click to rename", exact: true })
     .click();
-  const titleBox = page.getByRole("textbox", { name: "Document title", exact: true });
+  const titleBox = page.getByRole("combobox", { name: "Document title", exact: true });
   await titleBox.fill("Yak table hub");
   await titleBox.press("Enter");
 
