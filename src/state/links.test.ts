@@ -13,6 +13,7 @@ import {
   documentFile,
   followLink,
   followRenamedFiles,
+  linkResolutionKey,
   mentionSource,
   resetLinkState,
   resolveDocumentFile,
@@ -69,6 +70,18 @@ describe("documentFile and resolveDocumentFile", () => {
     entries.delete("plan01");
     expect(resolveDocumentFile("plan.md")).toBe("plan01");
     expect(resolveDocumentFile("Gone.md")).toBeNull();
+  });
+});
+
+describe("linkResolutionKey", () => {
+  it("changes when a title or a file on disk changes, and only then", () => {
+    const before = linkResolutionKey();
+    expect(linkResolutionKey()).toBe(before);
+    entries.set("plan01", { id: "plan01", file: "Plan 2.md", title: "Plan", created: 1_000 });
+    const renamed = linkResolutionKey();
+    expect(renamed).not.toBe(before);
+    flush(() => createDocument("Fresh"));
+    expect(linkResolutionKey()).not.toBe(renamed);
   });
 });
 
