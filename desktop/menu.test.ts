@@ -120,6 +120,17 @@ describe("menu commands", () => {
     expect(create?.accelerator).toBe("CmdOrCtrl+N");
   });
 
+  it("shows Shift-Mod-P for the command palette in the View menu", () => {
+    const view = applicationMenu("darwin", false, ACTIONS).find((menu) => menu.label === "View")!;
+    const palette = (view.submenu as MenuItemConstructorOptions[]).find(
+      (item) => item.id === "command-palette",
+    );
+    expect(palette).toMatchObject({
+      label: "Command Palette…",
+      accelerator: "CmdOrCtrl+Shift+P",
+    });
+  });
+
   it.each(PLATFORMS)("sends a clicked command to the app on %s", (platform) => {
     const command = vi.fn();
     const all = items(applicationMenu(platform, false, { ...ACTIONS, command }));

@@ -114,6 +114,7 @@ const globalHandlers = () => ({
   toggleShortcuts: vi.fn(),
   toggleSettings: vi.fn(),
   focusSearch: vi.fn(),
+  openCommandPalette: vi.fn(),
   createDocument: vi.fn(),
   save: vi.fn(),
   switchPane: vi.fn(),
@@ -160,6 +161,43 @@ describe("handleGlobalShortcut", () => {
       false,
     );
     expect(h.focusSearch).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens the command palette with Mod-Alt-P in the browser", () => {
+    const h = handlers();
+    expect(
+      handleGlobalShortcut(key({ key: "p", metaKey: true, altKey: true }), h, true, false),
+    ).toBe(true);
+    expect(
+      handleGlobalShortcut(
+        key({ key: "π", code: "KeyP", metaKey: true, altKey: true }),
+        h,
+        true,
+        false,
+      ),
+    ).toBe(true);
+    expect(
+      handleGlobalShortcut(key({ key: "p", ctrlKey: true, altKey: true }), h, false, false),
+    ).toBe(true);
+    expect(
+      handleGlobalShortcut(key({ key: "P", ctrlKey: true, shiftKey: true }), h, false, false),
+    ).toBe(false);
+    expect(h.openCommandPalette).toHaveBeenCalledTimes(3);
+    expect(h.focusSearch).not.toHaveBeenCalled();
+  });
+
+  it("opens the command palette with Mod-Shift-P in the desktop app", () => {
+    const h = handlers();
+    expect(
+      handleGlobalShortcut(key({ key: "P", metaKey: true, shiftKey: true }), h, true, true),
+    ).toBe(true);
+    expect(
+      handleGlobalShortcut(key({ key: "P", ctrlKey: true, shiftKey: true }), h, false, true),
+    ).toBe(true);
+    expect(
+      handleGlobalShortcut(key({ key: "p", ctrlKey: true, altKey: true }), h, false, true),
+    ).toBe(false);
+    expect(h.openCommandPalette).toHaveBeenCalledTimes(2);
   });
 
   it("creates a document with Mod-Alt-N in the browser", () => {
@@ -324,7 +362,16 @@ describe("SHORTCUTS", () => {
   );
 
   it("overrides keys only for browser-reserved combinations the desktop app can claim", () => {
-    const reserved = new Set(["Mod-n", "Mod-t", "Mod-w", "Mod-q", "Mod-Tab", "F5", "F12"]);
+    const reserved = new Set([
+      "Mod-n",
+      "Mod-t",
+      "Mod-w",
+      "Mod-q",
+      "Mod-Tab",
+      "Mod-Shift-p",
+      "F5",
+      "F12",
+    ]);
     for (const shortcut of SHORTCUTS) {
       expect(reserved.has(shortcut.keys), shortcut.id).toBe(false);
       if ("desktopKeys" in shortcut) {
@@ -347,6 +394,8 @@ describe("shortcutKeys and shortcutTitle", () => {
     expect(shortcutKeys("new-document", false)).toBe("Mod-Alt-n");
     expect(shortcutKeys("new-document", true)).toBe("Mod-n");
     expect(shortcutKeys("bold", true)).toBe("Mod-b");
+    expect(shortcutKeys("command-palette", false)).toBe("Mod-Alt-p");
+    expect(shortcutKeys("command-palette", true)).toBe("Mod-Shift-p");
   });
 
   it("lists the table copy shortcut under Editing", () => {
@@ -425,6 +474,7 @@ describe("SHORTCUTS bindings", () => {
     toggleShortcuts: vi.fn(),
     toggleSettings: vi.fn(),
     focusSearch: vi.fn(),
+    openCommandPalette: vi.fn(),
     createDocument: vi.fn(),
     save: vi.fn(),
     switchPane: vi.fn(),
