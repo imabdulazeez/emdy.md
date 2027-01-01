@@ -4,8 +4,11 @@ import {
   createHandleDirectory,
   createMemoryDirectory,
   createOriginPrivateDirectory,
+  folderPermission,
+  sameFolder,
   isNotFoundError,
   notFound,
+  openFolderDirectory,
 } from "./directory";
 
 describe("memory directory", () => {
@@ -205,6 +208,90 @@ describe("handle directory", () => {
     await child.write("index.json", "{}");
     expect(handle.children.has(".emdy")).toBe(true);
     expect(await child.read("index.json")).toBe("{}");
+  });
+
+  it("nests child directories as deep as the metadata folders need", async () => {
+    const handle = fakeDirectoryHandle(new Map());
+    const dir = createHandleDirectory(handle);
+    const assets = await (await dir.child(".emdy")).child("assets");
+    await assets.write("photo.txt", "bytes");
+    expect(await (await (await dir.child(".emdy")).child("assets")).read("photo.txt")).toBe(
+      "bytes",
+    );
+    expect(await dir.list()).toEqual([]);
+  });
+});
+
+function permissionHandle(
+  states: { query: PermissionState; request?: PermissionState },
+  files = new Map<string, FakeFile>(),
+) {
+  const handle = fakeDirectoryHandle(files);
+  const queryPermission = vi.fn(async () => states.query);
+  const requestPermission = vi.fn(async () => states.request ?? states.query);
+  Object.assign(handle, { queryPermission, requestPermission });
+  return { handle, queryPermission, requestPermission };
+}
+
+describe("folder permission", () => {
+  it("reports the read and write permission the browser already holds", async () => {
+    const { handle, queryPermission, requestPermission } = permissionHandle({ query: "granted" });
+    expect(await folderPermission(handle)).toBe("granted");
+    expect(queryPermission).toHaveBeenCalledWith({ mode: "readwrite" });
+    expect(requestPermission).not.toHaveBeenCalled();
+  });
+
+  it("leaves a pending permission as a prompt unless asked to request it", async () => {
+    const { handle, requestPermission } = permissionHandle({ query: "prompt", request: "granted" });
+    expect(await folderPermission(handle)).toBe("prompt");
+    expect(requestPermission).not.toHaveBeenCalled();
+    expect(await folderPermission(handle, true)).toBe("granted");
+    expect(requestPermission).toHaveBeenCalledWith({ mode: "readwrite" });
+  });
+
+  it("never requests a permission the browser has denied", async () => {
+    const { handle, requestPermission } = permissionHandle({ query: "denied" });
+    expect(await folderPermission(handle, true)).toBe("denied");
+    expect(requestPermission).not.toHaveBeenCalled();
+  });
+
+  it("treats a handle without permission methods as granted", async () => {
+    expect(await folderPermission(fakeDirectoryHandle(new Map()))).toBe("granted");
+  });
+});
+
+describe("same folder", () => {
+  it("compares handles by the entry they point at", async () => {
+    const isSameEntry = vi.fn(async () => true);
+    const a = { isSameEntry } as unknown as FileSystemDirectoryHandle;
+    const b = {} as FileSystemDirectoryHandle;
+    expect(await sameFolder(a, a)).toBe(true);
+    expect(await sameFolder(a, b)).toBe(true);
+    expect(isSameEntry).toHaveBeenCalledWith(b);
+    expect(await sameFolder(b, a)).toBe(false);
+    const broken = {
+      isSameEntry: async () => {
+        throw new DOMException("gone", "NotFoundError");
+      },
+    } as unknown as FileSystemDirectoryHandle;
+    expect(await sameFolder(broken, b)).toBe(false);
+  });
+});
+
+describe("folder directory", () => {
+  it("opens a reachable folder as a directory", async () => {
+    const files = new Map([["a.md", { text: "body", lastModified: 1 }]]);
+    const dir = await openFolderDirectory(fakeDirectoryHandle(files));
+    expect(await dir.read("a.md")).toBe("body");
+  });
+
+  it("fails with NotFoundError when the folder is gone", async () => {
+    const handle = fakeDirectoryHandle(new Map());
+    handle.entries = async function* () {
+      yield* [];
+      throw notFound("Notes");
+    } as FileSystemDirectoryHandle["entries"];
+    await expect(openFolderDirectory(handle)).rejects.toSatisfy(isNotFoundError);
   });
 });
 
