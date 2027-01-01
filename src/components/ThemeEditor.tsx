@@ -65,7 +65,7 @@ export default function ThemeEditor(props: ThemeEditorProps) {
       </div>
 
       <div class="flex flex-col gap-1.5">
-        <label for={nameId} class="text-[12px] text-text-faint">
+        <label for={nameId} class="text-[12px] text-text-muted">
           Name
         </label>
         <input
@@ -114,7 +114,7 @@ export default function ThemeEditor(props: ThemeEditorProps) {
           <For each={ROLE_GROUPS}>
             {(group) => (
               <fieldset class="flex flex-col gap-1">
-                <legend class="mb-1 text-[12px] text-text-faint">{group.label}</legend>
+                <legend class="mb-1 text-[12px] text-text-muted">{group.label}</legend>
                 <For each={group.roles}>{(role) => field(role)}</For>
               </fieldset>
             )}

@@ -25,6 +25,8 @@ import {
   setOtherFoldersCollapsed,
   setSidebarCollapsed,
   sidebarCollapsed,
+  setTagsCollapsed,
+  tagsCollapsed,
   peekSplitLayout,
   sameSplitLayout,
   setSplitLayout,
@@ -157,6 +159,15 @@ describe("workspace state", () => {
     expect(window.localStorage.getItem("emdy:workspace:other-folders-collapsed")).toBe("false");
   });
 
+  it("keeps tags expanded until the user collapses them, and writes at once", () => {
+    expect(tagsCollapsed()).toBe(false);
+    flush(() => setTagsCollapsed(true));
+    expect(tagsCollapsed()).toBe(true);
+    expect(window.localStorage.getItem("emdy:workspace:tags-collapsed")).toBe("true");
+    flush(() => setTagsCollapsed(false));
+    expect(window.localStorage.getItem("emdy:workspace:tags-collapsed")).toBe("false");
+  });
+
   it("falls back to expanded other folders when the stored value is invalid", () => {
     expect(decodeStored('"yes"', isFlag, false)).toBe(false);
     expect(decodeStored("not json", isFlag, false)).toBe(false);
@@ -188,6 +199,7 @@ describe("workspace state", () => {
       pinDocument("abc123");
       setOtherFoldersCollapsed(true);
       setSidebarCollapsed(true);
+      setTagsCollapsed(true);
     });
     flush(() => resetWorkspaceState());
     expect(lastDocumentId()).toBeNull();
@@ -199,6 +211,8 @@ describe("workspace state", () => {
     expect(window.localStorage.getItem("emdy:workspace:other-folders-collapsed")).toBeNull();
     expect(sidebarCollapsed()).toBe(false);
     expect(window.localStorage.getItem("emdy:workspace:sidebar-collapsed")).toBeNull();
+    expect(tagsCollapsed()).toBe(false);
+    expect(window.localStorage.getItem("emdy:workspace:tags-collapsed")).toBeNull();
   });
 
   it("starts without a split and validates stored layouts", () => {

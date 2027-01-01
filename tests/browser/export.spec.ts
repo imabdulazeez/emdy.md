@@ -47,12 +47,11 @@ test("exports the active document as a Word file that keeps the title and format
   await page.setViewportSize({ width: 1600, height: 900 });
   const loaded = (prefix: string) =>
     page.waitForResponse((response) => new URL(response.url()).pathname.startsWith(prefix));
-  const renderer = loaded("/assets/render.worker-");
   await seedLibrary(page, TEST_DOCUMENTS.slice(0, 1));
-  expect((await renderer).ok()).toBe(true);
-
+  const renderer = loaded("/assets/render.worker-");
   const builder = loaded("/assets/docx-");
   await page.getByRole("button", { name: "Export", exact: true }).hover();
+  expect((await renderer).ok()).toBe(true);
   expect((await builder).ok()).toBe(true);
   await context.setOffline(true);
 
@@ -91,6 +90,7 @@ test("PDF export prints the rendered document in the chosen system font, even of
   );
   await seedLibrary(page, TEST_DOCUMENTS.slice(0, 1));
   await expect(page.locator("html")).toHaveAttribute("data-font", "serif");
+  await page.getByRole("button", { name: "Export", exact: true }).hover();
   expect((await renderer).ok()).toBe(true);
   await context.setOffline(true);
 

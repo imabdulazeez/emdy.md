@@ -93,6 +93,12 @@ describe("mergeDocuments", () => {
     { id: "same01", title: "Same", text: "same text" },
   ];
 
+  it("re-mints an incoming id that is reserved by the trash", () => {
+    const plan = mergeDocuments(existing, [doc({ id: "gone01" })], ["gone01"]);
+    expect(plan.added).toHaveLength(1);
+    expect(plan.added[0].id).not.toBe("gone01");
+  });
+
   it("keeps free ids, skips exact duplicates, and re-mints colliding ids", () => {
     const plan = mergeDocuments(existing, [
       doc({ id: "same01", title: "Same", text: "same text" }),
@@ -148,5 +154,18 @@ describe("describeImport", () => {
     expect(describeImport({ imported: 2, skipped: 1 })).toBe(
       "Imported 2 documents, 1 already here.",
     );
+  });
+
+  it("mentions files that were left out because they are not Markdown", () => {
+    expect(describeImport({ imported: 1, skipped: 0, ignored: 1 })).toBe(
+      "Imported 1 document. Ignored 1 file that isn’t Markdown.",
+    );
+    expect(describeImport({ imported: 2, skipped: 1, ignored: 2 })).toBe(
+      "Imported 2 documents, 1 already here. Ignored 2 files that aren’t Markdown.",
+    );
+    expect(describeImport({ imported: 0, skipped: 1, ignored: 1 })).toBe(
+      "That document is already here. Ignored 1 file that isn’t Markdown.",
+    );
+    expect(describeImport({ imported: 1, skipped: 0, ignored: 0 })).toBe("Imported 1 document.");
   });
 });

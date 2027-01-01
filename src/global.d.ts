@@ -15,36 +15,6 @@ declare module "markdown-it-footnote" {
   export default footnote;
 }
 
-declare module "idiomorph" {
-  interface IdiomorphCallbacks {
-    beforeNodeAdded?: (node: Node) => boolean | void;
-    afterNodeAdded?: (node: Node) => void;
-    beforeNodeMorphed?: (oldNode: Node, newNode: Node) => boolean | void;
-    afterNodeMorphed?: (oldNode: Node, newNode: Node) => void;
-    beforeNodeRemoved?: (node: Node) => boolean | void;
-    afterNodeRemoved?: (node: Node) => void;
-    beforeAttributeUpdated?: (
-      attributeName: string,
-      node: Node,
-      mutationType: "update" | "remove",
-    ) => boolean | void;
-  }
-  interface IdiomorphConfig {
-    morphStyle?: "outerHTML" | "innerHTML";
-    ignoreActive?: boolean;
-    ignoreActiveValue?: boolean;
-    restoreFocus?: boolean;
-    callbacks?: IdiomorphCallbacks;
-  }
-  export const Idiomorph: {
-    morph(
-      oldNode: Element | Document,
-      newContent: Element | Node | Node[] | string | null,
-      config?: IdiomorphConfig,
-    ): Node[] | Promise<Node[]>;
-  };
-}
-
 interface FileSystemFileHandle {
   move?(name: string): Promise<void>;
 }

@@ -15,6 +15,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { FolderResult, OpenedFileChange } from "../src/lib/desktop/bridge";
 import { hashText } from "../src/lib/storage/hash";
+import type { StagedWriteFs } from "./atomic-write";
 import {
   createOpenedFiles,
   isOpenedFileChange,
@@ -105,6 +106,35 @@ describe("opened file store", () => {
       }),
     );
     expect(await readOpenedFileEntries(store)).toEqual([{ id: "aaaaaa", path: "/tmp/One.md" }]);
+  });
+
+  it("keeps the previous store intact and leaves no staging file when a write fails", async () => {
+    await writeOpenedFileEntries(store, [{ id: "aaaaaa", path: "/tmp/One.md" }]);
+    const fs: StagedWriteFs = {
+      writeFile,
+      rm,
+      rename: () => Promise.reject(Object.assign(new Error("EPERM"), { code: "EPERM" })),
+    };
+    await expect(
+      writeOpenedFileEntries(store, [{ id: "bbbbbb", path: "/tmp/Two.md" }], {
+        platform: "win32",
+        wait: () => Promise.resolve(),
+        fs,
+      }),
+    ).rejects.toMatchObject({ code: "EPERM" });
+    expect(await readOpenedFileEntries(store)).toEqual([{ id: "aaaaaa", path: "/tmp/One.md" }]);
+    expect(await readdir(join(root, "data"))).toEqual(["opened-files.json"]);
+  });
+
+  it("stages concurrent store writes separately so each lands whole", async () => {
+    await Promise.all(
+      ["aaaaaa", "bbbbbb", "cccccc"].map((id) =>
+        writeOpenedFileEntries(store, [{ id, path: `/tmp/${id}.md` }]),
+      ),
+    );
+    const entries = await readOpenedFileEntries(store);
+    expect(entries).toHaveLength(1);
+    expect(await readdir(join(root, "data"))).toEqual(["opened-files.json"]);
   });
 
   it("falls back to no files when the store is missing or malformed", async () => {

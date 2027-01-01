@@ -1,11 +1,13 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { contrast } from "./color";
+import { contrast, mix } from "./color";
 import {
   BUILT_IN_THEMES,
   DEFAULT_THEME,
+  FAINT_TEXT_CONTRAST,
   GUIDED_ROLES,
+  MUTED_TEXT_CONTRAST,
   ROLE_GROUPS,
   ROLE_LABELS,
   THEME_ROLES,
@@ -70,7 +72,30 @@ describe("built-in themes", () => {
         expect(contrast(colors.text, colors.surface), theme.id).toBeGreaterThanOrEqual(7);
         expect(contrast(colors.accent, colors.surface), theme.id).toBeGreaterThanOrEqual(4.5);
         expect(contrast(colors["accent-fg"], colors.accent), theme.id).toBeGreaterThanOrEqual(4.5);
-        expect(contrast(colors["text-muted"], colors.surface), theme.id).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it("keeps muted text at WCAG AA and faint text at 3:1 on every background in every theme", () => {
+    expect(MUTED_TEXT_CONTRAST).toBe(4.5);
+    expect(FAINT_TEXT_CONTRAST).toBe(3);
+    for (const theme of BUILT_IN_THEMES) {
+      for (const appearance of ["light", "dark"] as const) {
+        const colors = theme[appearance];
+        const label = `${theme.id} ${appearance}`;
+        for (const background of ["surface", "canvas", "surface-raised"] as const) {
+          expect(
+            contrast(colors["text-muted"], colors[background]),
+            `${label} muted on ${background}`,
+          ).toBeGreaterThanOrEqual(4.5);
+          expect(
+            contrast(colors["text-faint"], colors[background]),
+            `${label} faint on ${background}`,
+          ).toBeGreaterThanOrEqual(3);
+        }
+        expect(contrast(colors["text-muted"], colors.surface), label).toBeGreaterThan(
+          contrast(colors["text-faint"], colors.surface),
+        );
       }
     }
   });
@@ -112,6 +137,38 @@ describe("derivePalette", () => {
     expect(contrast(colors["text-muted"], colors.surface)).toBeGreaterThan(
       contrast(colors["text-faint"], colors.surface),
     );
+  });
+
+  it("darkens or lightens muted and faint text until custom themes stay readable", () => {
+    const cases = [
+      {
+        appearance: "light" as const,
+        base: { canvas: "#c8c4bc", surface: "#f4f1ea", text: "#3a3a3a", accent: "#2d4bd1" },
+      },
+      {
+        appearance: "dark" as const,
+        base: { canvas: "#2a2a2a", surface: "#1f1f1f", text: "#c8c8c8", accent: "#8fa3ff" },
+      },
+    ];
+    for (const { appearance, base } of cases) {
+      const seed = DEFAULT_THEME[appearance];
+      const colors = derivePalette(base, appearance, seed);
+      for (const background of [colors.surface, colors.canvas, colors["surface-raised"]]) {
+        expect(contrast(colors["text-muted"], background), appearance).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(colors["text-faint"], background), appearance).toBeGreaterThanOrEqual(3);
+      }
+      expect(contrast(colors["text-muted"], colors.surface)).toBeGreaterThan(
+        contrast(colors["text-faint"], colors.surface),
+      );
+    }
+  });
+
+  it("keeps the usual mix where it is readable and pulls back only as far as needed", () => {
+    const base = { canvas: "#ffffff", surface: "#ffffff", text: "#000000", accent: "#0000ff" };
+    const colors = derivePalette(base, "light", DEFAULT_THEME.light);
+    expect(colors["text-muted"]).toBe(mix("#000000", "#ffffff", 0.37));
+    expect(contrast(mix("#000000", "#ffffff", 0.56), colors["surface-raised"])).toBeLessThan(3);
+    expect(colors["text-faint"]).toBe(mix("#000000", "#ffffff", 0.55));
   });
 
   it("puts dark text on a light accent", () => {

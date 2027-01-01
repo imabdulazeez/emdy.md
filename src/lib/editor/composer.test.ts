@@ -24,8 +24,13 @@ import {
   mentionTrigger,
   slashCompletions,
   slashTrigger,
+  tagCompletions,
+  tagOptions,
+  tagTrigger,
+  TAG_MATCH_LIMIT,
   type MentionSource,
   type SlashCommand,
+  type TagOption,
 } from "./composer";
 import { createEditorExtensions, slashCommands } from "./extensions";
 
@@ -75,6 +80,14 @@ function rows(result: CompletionResult | null) {
 
 const mentions = mentionCompletions(SOURCE);
 
+const TAGS: TagOption[] = [
+  { name: "project", count: 4 },
+  { name: "project/alpha", count: 2 },
+  { name: "Home", count: 3 },
+  { name: "side-project", count: 1 },
+  { name: "reproject", count: 9 },
+];
+
 describe("mentionTrigger", () => {
   it("opens at the start of a word and reads the query up to the cursor", () => {
     expect(mentionTrigger(stateOf("@"), 1)).toEqual({ from: 0, query: "" });
@@ -96,6 +109,72 @@ describe("mentionTrigger", () => {
     expect(mentionTrigger(stateOf("    @tod"), 8)).toBeNull();
     expect(mentionTrigger(stateOf("[a @tod](x)", 7), 7)).toBeNull();
     expect(mentionTrigger(stateOf("<!-- @tod -->", 9), 9)).toBeNull();
+  });
+});
+
+describe("tagTrigger", () => {
+  it("opens on a hash followed by a letter at the start of a word", () => {
+    expect(tagTrigger(stateOf("#p"), 2)).toEqual({ from: 0, query: "p" });
+    expect(tagTrigger(stateOf("Plan (#proj/a"), 13)).toEqual({ from: 6, query: "proj/a" });
+    expect(tagTrigger(stateOf("## Heading #wo"), 14)).toEqual({ from: 11, query: "wo" });
+  });
+
+  it("leaves headings, the heading menu, numbers, and words alone", () => {
+    expect(tagTrigger(stateOf("#"), 1)).toBeNull();
+    expect(tagTrigger(stateOf("# "), 2)).toBeNull();
+    expect(tagTrigger(stateOf("# H"), 3)).toBeNull();
+    expect(tagTrigger(stateOf("@#he"), 4)).toBeNull();
+    expect(tagTrigger(stateOf("#12"), 3)).toBeNull();
+    expect(tagTrigger(stateOf("a#b"), 3)).toBeNull();
+    expect(tagTrigger(stateOf("&#x"), 3)).toBeNull();
+    expect(tagTrigger(stateOf("#a b"), 4)).toBeNull();
+  });
+
+  it("stays shut in code, links, URLs, and HTML", () => {
+    expect(tagTrigger(stateOf("`x #ta`", 6), 6)).toBeNull();
+    expect(tagTrigger(stateOf("```\n#ta\n```", 7), 7)).toBeNull();
+    expect(tagTrigger(stateOf("[a #ta](x)", 6), 6)).toBeNull();
+    expect(tagTrigger(stateOf("https://x.dev/#fr"), 17)).toBeNull();
+    expect(tagTrigger(stateOf("<!-- #ta -->", 8), 8)).toBeNull();
+  });
+});
+
+describe("tagOptions", () => {
+  it("ranks prefixes, then segment starts, then other matches, each by use", () => {
+    expect(tagOptions(TAGS, "pro").map((option) => option.label)).toEqual([
+      "#project",
+      "#project/alpha",
+      "#side-project",
+      "#reproject",
+    ]);
+  });
+
+  it("matches without case and skips the tag already typed", () => {
+    expect(tagOptions(TAGS, "home")).toEqual([]);
+    expect(tagOptions(TAGS, "HO")).toEqual([
+      { label: "#Home", detail: "3", apply: "#Home", type: "tag" },
+    ]);
+  });
+
+  it("caps the list", () => {
+    const many = Array.from({ length: 20 }, (_, index) => ({ name: `t${index}`, count: 1 }));
+    expect(tagOptions(many, "t")).toHaveLength(TAG_MATCH_LIMIT);
+  });
+});
+
+describe("tagCompletions", () => {
+  const tags = tagCompletions(() => TAGS);
+
+  it("replaces the typed tag from its hash", () => {
+    const result = complete(tags, "See #proj");
+    expect(result?.from).toBe(4);
+    expect(result?.to).toBe(9);
+    expect(result?.options[0].apply).toBe("#project");
+  });
+
+  it("returns nothing without a match or a trigger", () => {
+    expect(complete(tags, "#zzz")).toBeNull();
+    expect(complete(tags, "# pro")).toBeNull();
   });
 });
 
@@ -295,7 +374,7 @@ describe("the composer in the editor", () => {
       state: EditorState.create({
         doc,
         selection: { anchor: doc.length },
-        extensions: createEditorExtensions({ mentions: SOURCE }),
+        extensions: createEditorExtensions({ mentions: SOURCE, tags: () => TAGS }),
       }),
       parent,
     });
@@ -343,6 +422,16 @@ describe("the composer in the editor", () => {
     );
     await accept(editor);
     expect(editor.state.doc.toString()).toBe("## Next steps\n\n[Next steps](#next-steps)");
+  });
+
+  it("completes a tag from the library", async () => {
+    const editor = mount("Next #alp");
+    await open(editor);
+    expect(currentCompletions(editor.state).map((option) => option.label)).toEqual([
+      "#project/alpha",
+    ]);
+    await accept(editor);
+    expect(editor.state.doc.toString()).toBe("Next #project/alpha");
   });
 
   it("runs a block command from the slash menu in place of the typed text", async () => {

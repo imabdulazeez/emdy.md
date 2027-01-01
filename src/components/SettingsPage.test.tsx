@@ -77,17 +77,22 @@ describe("SettingsPage", () => {
     flush(() => resetPreferences());
   });
 
-  it("shows the library and storage sections and returns to the document", async () => {
+  it("shows the library, trash, and storage sections and returns to the document", async () => {
     const user = userEvent.setup();
     mount();
     const library = screen.getByRole("region", { name: "Library" });
     expect(within(library).getByRole("button", { name: "Import documents…" })).toBeInTheDocument();
     expect(
-      within(library).getByRole("button", { name: "Export all documents" }),
+      within(library).getByRole("button", { name: "Export as Markdown (.zip)" }),
+    ).toBeInTheDocument();
+    expect(
+      within(library).getByRole("button", { name: "Export as emdy archive (.json)" }),
     ).toBeInTheDocument();
     expect(within(library).getByLabelText("Import documents file")).toBeInTheDocument();
     const storage = screen.getByRole("region", { name: "Storage" });
     expect(within(storage).getByTestId("storage-location")).toHaveTextContent("This browser");
+    const trash = screen.getByRole("region", { name: "Trash" });
+    expect(within(trash).getByText("The trash is empty.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Hide sidebar" })).toHaveAttribute(
       "aria-expanded",
       "true",
