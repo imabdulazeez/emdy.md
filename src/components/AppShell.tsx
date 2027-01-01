@@ -13,6 +13,7 @@ import {
 } from "~/lib/shortcuts";
 import { pageTitle } from "~/lib/title";
 import { holdTransitions } from "~/lib/transitions";
+import { globalCommands, registerCommands } from "~/state/commands";
 import { startDesktopSync } from "~/state/desktop";
 import { createDocument, docText, documents, hasDocuments, title } from "~/state/document";
 import { layoutMode, setLayoutMode } from "~/state/layout";
@@ -24,6 +25,7 @@ import {
   trackLibrary,
 } from "~/state/library";
 import { closeSettings, startHistorySync, toggleSettings, view } from "~/state/navigation";
+import { paletteOpen, togglePalette } from "~/state/palette";
 import { updateStatsFromText } from "~/state/stats";
 import { clearTagFilter, indexTags } from "~/state/tags";
 import { cn } from "~/lib/utils";
@@ -53,6 +55,7 @@ import {
   toggleSidebar,
 } from "~/state/ui";
 import AppSidebar from "./AppSidebar";
+import CommandPalette from "./CommandPalette";
 import DocumentStatus from "./DocumentStatus";
 import EditorPanes from "./EditorPanes";
 import EmptyLibrary from "./EmptyLibrary";
@@ -154,6 +157,9 @@ export default function AppShell() {
         else setSidebarCollapsed(false);
         requestSearch();
       },
+      openCommandPalette: () => {
+        if (libraryStatus().kind === "ready") togglePalette();
+      },
       createDocument: () => {
         if (libraryStatus().kind !== "ready") return;
         setShortcutsOpen(false);
@@ -175,6 +181,7 @@ export default function AppShell() {
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (paletteOpen()) return;
         if (shortcutsOpen()) {
           event.preventDefault();
           setShortcutsOpen(false);
@@ -197,6 +204,7 @@ export default function AppShell() {
       }
     };
     window.addEventListener("keydown", onKeyDown, true);
+    const stopPaletteCommands = registerCommands(() => globalCommands(handlers));
     const stopCommands = desktopBridge()?.window.onCommand((command) => {
       if (isGlobalShortcutId(command)) runGlobalShortcut(command, handlers);
     });
@@ -207,6 +215,7 @@ export default function AppShell() {
       stopThemeWatch();
       window.removeEventListener("keydown", onKeyDown, true);
       stopCommands?.();
+      stopPaletteCommands();
     };
   });
 
@@ -279,6 +288,7 @@ export default function AppShell() {
         </div>
       </SidebarInset>
       <ShortcutsPanel />
+      <CommandPalette />
       <FileDrop />
       <div class="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col">
         <UndoNoticeToast />
