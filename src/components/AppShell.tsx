@@ -67,6 +67,7 @@ import Outline from "./Outline";
 import SettingsPage from "./SettingsPage";
 import ShortcutsPanel from "./ShortcutsPanel";
 import TitleBar from "./TitleBar";
+import UndoNoticeToast from "./UndoNoticeToast";
 import StorageError from "./StorageError";
 import UndoDeleteToast from "./UndoDeleteToast";
 import { SIDEBAR_ID, SidebarInset, SidebarProvider } from "./ui/sidebar";
@@ -289,7 +290,10 @@ export default function AppShell() {
       <ShortcutsPanel />
       <CommandPalette />
       <FileDrop />
-      <UndoDeleteToast />
+      <div class="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col">
+        <UndoNoticeToast />
+        <UndoDeleteToast />
+      </div>
     </SidebarProvider>
   );
 }

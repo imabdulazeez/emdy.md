@@ -672,6 +672,20 @@ describe("AppShell", () => {
     expect(view()).toBe("document");
   });
 
+  it("lets Escape close Replace in library without closing settings behind it", async () => {
+    const user = userEvent.setup();
+    await mount();
+    await user.keyboard("{Control>},{/Control}");
+    expect(view()).toBe("settings");
+    const trigger = screen.getByRole("button", { name: "Replace in library" });
+    await user.click(trigger);
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Find" })).toHaveFocus());
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Replace in library" })).toBeNull();
+    expect(view()).toBe("settings");
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
   it("jumps to document search with Mod-P from focus mode", async () => {
     const user = userEvent.setup();
     await mount();

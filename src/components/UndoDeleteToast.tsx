@@ -30,12 +30,12 @@ export default function UndoDeleteToast() {
       aria-live="polite"
       aria-atomic="true"
       data-testid="undo-delete"
-      class="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4"
+      class="flex justify-center px-4"
     >
       <Show when={deletedNotice()}>
         {(notice) => (
           <div
-            class="pointer-events-auto flex max-w-full min-w-0 items-center gap-1 rounded-[10px] border border-border bg-glass py-1 pr-1 pl-3 text-[12.5px] text-text shadow-pop backdrop-blur-sm"
+            class="pointer-events-auto mt-2 flex max-w-full min-w-0 items-center gap-1 rounded-[10px] border border-border bg-glass py-1 pr-1 pl-3 text-[12.5px] text-text shadow-pop backdrop-blur-sm"
             data-owns-escape
             onMouseEnter={() => holdDeletedNotice("pointer")}
             onMouseLeave={() => releaseDeletedNotice("pointer")}
