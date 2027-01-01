@@ -18,7 +18,8 @@ import {
 import type { Directory } from "./directory";
 import { filenameFor, isMarkdownFile, sameFilename } from "./filenames";
 import { byteLength, hashText } from "./hash";
-import { isJournalEntry, readJournals, replayJournal, type JournalSnapshot } from "./journal";
+import { parseJournal, readJournals, replayJournal, type JournalSnapshot } from "./journal";
+import { BROWSER_LIBRARY } from "./library-identity";
 import {
   readOptional,
   recoverTransaction,
@@ -80,6 +81,7 @@ export interface LibraryRefresh {
 export interface ImportResult extends LibraryRefresh, ImportSummary {}
 
 export interface LibraryOptions {
+  identity?: string;
   writeDelayMs?: number;
   now?: () => number;
   recoverJournals?: boolean;
@@ -91,6 +93,7 @@ export interface LibraryOptions {
 }
 
 export interface Library {
+  readonly identity: string;
   load(): Promise<LoadedDocument[]>;
   save(doc: LibraryDocument): void;
   remove(id: string, details?: RemovalDetails): void;
@@ -109,6 +112,7 @@ export interface Library {
 
 export function createLibrary(directory: Directory, options: LibraryOptions = {}): Library {
   const now = options.now ?? (() => Date.now());
+  const identity = options.identity ?? BROWSER_LIBRARY;
   const entries = new Map<string, CatalogEntry>();
   const diskText = new Map<string, { hash: string; text: string }>();
   let known: { catalog: string; documents: LoadedDocument[] } | null = null;
@@ -387,6 +391,7 @@ export function createLibrary(directory: Directory, options: LibraryOptions = {}
   );
 
   return {
+    identity,
     load: () =>
       enqueue(async () => {
         let loaded = await readDisk();
@@ -409,10 +414,10 @@ export function createLibrary(directory: Directory, options: LibraryOptions = {}
             plan(loaded, [], [], [], { items: recovered.items, drop: expired }),
           );
         if (options.recoverJournals) {
-          for (const snapshot of readJournals()) {
-            const pending = (JSON.parse(snapshot.value) as unknown[])
-              .filter(isJournalEntry)
-              .filter((entry) => !trashedIds.has(entry.id));
+          for (const snapshot of readJournals(identity)) {
+            const pending = (parseJournal(snapshot.value)?.documents ?? []).filter(
+              (entry) => !trashedIds.has(entry.id),
+            );
             const replay = replayJournal(loaded, pending);
             const batch = replay.resave.map((doc) => ({
               ...doc,

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { createMemoryBridge } from "../desktop/memory-bridge";
-import { createDesktopDirectory } from "./desktop-directory";
+import { openDesktopLibrary } from "./desktop-directory";
 import { LIBRARY_LOCK, createMemoryDirectory, isNotFoundError } from "./directory";
 import { readOptional } from "./transaction";
 
@@ -8,7 +8,26 @@ const locks = {
   request: vi.fn((_name: string, task: () => Promise<unknown>) => task()),
 } as unknown as Pick<LockManager, "request">;
 
-describe("createDesktopDirectory", () => {
+async function createDesktopDirectory(...args: Parameters<typeof openDesktopLibrary>) {
+  return (await openDesktopLibrary(...args)).directory;
+}
+
+describe("openDesktopLibrary", () => {
+  it("names the library by an opaque folder identity that outlives the session", async () => {
+    const bridge = createMemoryBridge(createMemoryDirectory());
+    const first = await openDesktopLibrary(bridge, locks);
+    expect(first.identity).toMatch(/^desktop:[0-9a-f]+$/);
+    expect(first.identity).not.toContain("emdy");
+    expect((await openDesktopLibrary(bridge, locks)).identity).toBe(first.identity);
+    bridge.setChoice({ path: "/Users/test/Notes", name: "Notes" });
+    await bridge.library.choose();
+    const other = await openDesktopLibrary(bridge, locks);
+    expect(other.identity).not.toBe(first.identity);
+    bridge.setChoice({ path: "/Users/test/Documents/emdy", name: "emdy" });
+    await bridge.library.choose();
+    expect((await openDesktopLibrary(bridge, locks)).identity).toBe(first.identity);
+  });
+
   it("reads, writes, stats, renames, and removes files in the chosen folder", async () => {
     const root = createMemoryDirectory({ "a.md": "héllo" }, () => 100);
     const directory = await createDesktopDirectory(createMemoryBridge(root), locks);

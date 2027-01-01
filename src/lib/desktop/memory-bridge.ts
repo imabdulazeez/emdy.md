@@ -179,7 +179,7 @@ export function createMemoryBridge(
     open: () =>
       settle(async () => {
         await resolve(session, []);
-        return session;
+        return { session, library: hashText(location.path) };
       }),
     ensure: (token, path) =>
       settle(async () => {

@@ -181,7 +181,9 @@ test("the settings page lists preferences and storage and keeps the URL private"
   await expect(editor).toHaveCount(0);
   await expect(page.getByTestId("storage-location")).toHaveText("This browser");
   await expect(page.getByTestId("storage-usage")).toContainText("used");
-  await expect(page.getByRole("button", { name: /folder/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /folder/i })).toHaveText([
+    "Use a folder on this computer…",
+  ]);
 
   const themeGroup = page.getByRole("radiogroup", { name: "Appearance", exact: true });
   await themeGroup.getByRole("radio", { name: "Dark", exact: true }).click();

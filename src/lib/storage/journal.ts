@@ -3,6 +3,7 @@ import { isDocumentIcon, sameDocumentIcon, type DocumentIcon } from "~/lib/docum
 import { hashText } from "./hash";
 import { isDocumentId, makeDocumentId } from "~/lib/route";
 import { storage, storageKey } from "./key-value";
+import { BROWSER_LIBRARY, claimsUnownedJournals, isLibraryIdentity } from "./library-identity";
 
 const JOURNAL_AREA = storageKey("workspace", "pending");
 export const JOURNAL_PREFIX = `${JOURNAL_AREA}:`;
@@ -40,23 +41,46 @@ export function isJournalEntry(value: unknown): value is JournalEntry {
   return true;
 }
 
-export function readJournal(key = JOURNAL_KEY): JournalEntry[] {
-  const raw = storage().get(key);
-  if (raw === null) return [];
-  try {
-    const value: unknown = JSON.parse(raw);
-    return Array.isArray(value) && value.every(isJournalEntry) ? value : [];
-  } catch {
-    return [];
-  }
+export interface StoredJournal {
+  library: string | null;
+  documents: JournalEntry[];
 }
 
-export function writeJournal(entries: readonly JournalEntry[], key = JOURNAL_KEY): void {
+export function parseJournal(raw: string | null): StoredJournal | null {
+  if (raw === null) return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (Array.isArray(value))
+    return value.every(isJournalEntry) ? { library: null, documents: value } : null;
+  if (typeof value !== "object" || value === null) return null;
+  const stored = value as Record<string, unknown>;
+  if (!isLibraryIdentity(stored.library) || !Array.isArray(stored.documents)) return null;
+  const documents: unknown[] = stored.documents;
+  return documents.every(isJournalEntry) ? { library: stored.library, documents } : null;
+}
+
+export function journalBelongsTo(journal: StoredJournal, library: string): boolean {
+  return journal.library === null ? claimsUnownedJournals(library) : journal.library === library;
+}
+
+export function readJournal(key = JOURNAL_KEY): JournalEntry[] {
+  return parseJournal(storage().get(key))?.documents ?? [];
+}
+
+export function writeJournal(
+  entries: readonly JournalEntry[],
+  library: string = BROWSER_LIBRARY,
+  key = JOURNAL_KEY,
+): void {
   if (entries.length === 0) {
     storage().remove(key);
     return;
   }
-  storage().set(key, JSON.stringify(entries));
+  storage().set(key, JSON.stringify({ library, documents: entries }));
 }
 
 export function clearJournal(key = JOURNAL_KEY): void {
@@ -66,26 +90,25 @@ export function clearJournal(key = JOURNAL_KEY): void {
 export function isJournalSnapshot(value: unknown): value is JournalSnapshot {
   if (typeof value !== "object" || value === null) return false;
   const snapshot = value as Record<string, unknown>;
-  if (
-    typeof snapshot.key !== "string" ||
-    (snapshot.key !== JOURNAL_AREA && !snapshot.key.startsWith(JOURNAL_PREFIX)) ||
-    typeof snapshot.value !== "string"
-  )
-    return false;
-  try {
-    const entries: unknown = JSON.parse(snapshot.value);
-    return Array.isArray(entries) && entries.every(isJournalEntry);
-  } catch {
-    return false;
-  }
+  return (
+    typeof snapshot.key === "string" &&
+    (snapshot.key === JOURNAL_AREA || snapshot.key.startsWith(JOURNAL_PREFIX)) &&
+    typeof snapshot.value === "string" &&
+    parseJournal(snapshot.value) !== null
+  );
 }
 
-export function readJournals(): JournalSnapshot[] {
+export function readJournals(library?: string): JournalSnapshot[] {
   return storage()
     .keys()
     .filter((key) => key === JOURNAL_AREA || key.startsWith(JOURNAL_PREFIX))
     .map((key) => ({ key, value: storage().get(key) }))
-    .filter(isJournalSnapshot);
+    .filter(isJournalSnapshot)
+    .filter((snapshot) => {
+      if (library === undefined) return true;
+      const journal = parseJournal(snapshot.value);
+      return journal !== null && journalBelongsTo(journal, library);
+    });
 }
 
 export function acknowledgeJournal(snapshot: JournalSnapshot): void {
