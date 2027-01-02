@@ -29,13 +29,26 @@ export interface DictionarySelection {
   missing: string[];
 }
 
-export function appManifest(pkg: Record<string, unknown>): Record<string, unknown> {
+const VERSION = /^\d+\.\d+\.\d+$/;
+
+export function requestedVersion(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) return undefined;
+  if (!VERSION.test(trimmed))
+    throw new Error(`EMDY_VERSION must look like 1.2.3, not “${trimmed}”.`);
+  return trimmed;
+}
+
+export function appManifest(
+  pkg: Record<string, unknown>,
+  version?: string,
+): Record<string, unknown> {
   const text = (value: unknown, fallback: string) =>
     typeof value === "string" && value ? value : fallback;
   return {
     name: "emdy",
     productName: "emdy",
-    version: text(pkg.version, "0.0.0"),
+    version: version ?? text(pkg.version, "0.0.0"),
     description: text(pkg.description, "A local-first Markdown editor."),
     license: text(pkg.license, "UNLICENSED"),
     ...(pkg.author ? { author: pkg.author } : {}),
@@ -160,7 +173,7 @@ export async function stageDictionaries(options: {
   return selection.dictionaries;
 }
 
-export async function stageApp(root: string): Promise<void> {
+export async function stageApp(root: string, version?: string): Promise<void> {
   const appDir = join(root, APP_DIR);
   const missing: string[] = [];
   for (const file of REQUIRED_APP_FILES)
@@ -173,7 +186,10 @@ export async function stageApp(root: string): Promise<void> {
     string,
     unknown
   >;
-  await writeFile(join(appDir, "package.json"), `${JSON.stringify(appManifest(pkg), null, 2)}\n`);
+  await writeFile(
+    join(appDir, "package.json"),
+    `${JSON.stringify(appManifest(pkg, version), null, 2)}\n`,
+  );
 }
 
 export function iconsetEntries(): { name: string; size: number }[] {
@@ -220,7 +236,7 @@ async function buildMacIcon(root: string): Promise<void> {
 
 async function main(): Promise<void> {
   const root = process.cwd();
-  await stageApp(root);
+  await stageApp(root, requestedVersion(process.env.EMDY_VERSION));
   if (process.platform === "darwin") await buildMacIcon(root);
   const staged = await stageDictionaries({
     root,
