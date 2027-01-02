@@ -2,12 +2,17 @@ name: Desktop builds
 
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
+    inputs:
+      release:
+        description: Draft a release with this version bump, or only build the installers
+        type: choice
+        options: [test build, patch, minor, major]
+        default: test build
 
+# A newer test build replaces an older one; a release is never cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.release == 'test build' && 'test' || 'release' }}
+  cancel-in-progress: ${{ inputs.release == 'test build' }}
 
 permissions:
   contents: read
@@ -16,8 +21,43 @@ env:
   VP_GIT_HOOKS: "0"
 
 jobs:
+  version:
+    name: Choose the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - name: Release only from main
+        if: inputs.release != 'test build' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Releases are cut from main. Choose main, or run a test build."
+          exit 1
+
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      # Publishing a release creates its tag, so the tags are the record of
+      # released versions. A test build has no version and keeps package.json's.
+      - name: Bump the latest released version
+        id: next
+        if: inputs.release != 'test build'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUMP: ${{ inputs.release }}
+        run: |
+          tags="$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref')"
+          version="$(node desktop/scripts/next-version.ts "$BUMP" <<< "$tags")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building emdy $version" >> "$GITHUB_STEP_SUMMARY"
+
   macos:
     name: macOS (DMG and zip)
+    needs: version
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
@@ -46,6 +86,8 @@ jobs:
 
       - name: Build the desktop app
         run: pnpm build:desktop
+        env:
+          EMDY_VERSION: ${{ needs.version.outputs.version }}
 
       - name: Package for Apple silicon and Intel
         run: pnpm exec electron-builder --mac --arm64 --x64
@@ -63,10 +105,11 @@ jobs:
             out/desktop/release/*.dmg
             out/desktop/release/*.zip
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
 
   windows:
     name: Windows (NSIS installer)
+    needs: version
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -96,6 +139,8 @@ jobs:
 
       - name: Build the desktop app
         run: pnpm build:desktop
+        env:
+          EMDY_VERSION: ${{ needs.version.outputs.version }}
 
       - name: Package for x64
         run: pnpm exec electron-builder --win --x64
@@ -105,10 +150,11 @@ jobs:
           name: emdy-windows
           path: out/desktop/release/*.exe
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
 
   linux:
     name: Linux (AppImage, tar.gz, and deb)
+    needs: version
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -137,6 +183,8 @@ jobs:
 
       - name: Build the desktop app
         run: pnpm build:desktop
+        env:
+          EMDY_VERSION: ${{ needs.version.outputs.version }}
 
       - name: Package for x64
         run: pnpm exec electron-builder --linux --x64
@@ -149,4 +197,39 @@ jobs:
             out/desktop/release/*.tar.gz
             out/desktop/release/*.deb
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
+
+  release:
+    name: Draft the GitHub release
+    if: needs.version.outputs.version != ''
+    needs: [version, macos, windows, linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: installers
+          merge-multiple: true
+
+      # GitHub creates the tag when a person publishes the draft. Until then
+      # another run for the same version refreshes the draft's commit and files
+      # and keeps its notes. A published release is never touched.
+      - name: Create or update the draft
+        run: |
+          draft="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)"
+          if [ "$draft" = "false" ]; then
+            echo "::error::Release $TAG is already published."
+            exit 1
+          elif [ "$draft" = "true" ]; then
+            gh release edit "$TAG" --draft --target "$GITHUB_SHA"
+          else
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --generate-notes --title "emdy $TAG"
+          fi
+          gh release upload "$TAG" installers/* --clobber
+          echo "Review and publish the draft of $TAG: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases" >> "$GITHUB_STEP_SUMMARY"

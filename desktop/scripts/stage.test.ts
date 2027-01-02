@@ -15,6 +15,7 @@ import {
   iconsetEntries,
   loadDictionaryArchive,
   requestedLanguages,
+  requestedVersion,
   selectDictionaries,
   sha256,
   stageApp,
@@ -59,6 +60,33 @@ async function fakeElectron(checksum: string | null): Promise<string> {
   );
   return dir;
 }
+
+describe("requestedVersion", () => {
+  it("is absent unless the build sets one", () => {
+    expect(requestedVersion(undefined)).toBeUndefined();
+    expect(requestedVersion("  ")).toBeUndefined();
+    expect(requestedVersion(" 1.20.3 ")).toBe("1.20.3");
+  });
+
+  it("refuses anything but a plain version", () => {
+    expect(() => requestedVersion("v1.2.3")).toThrow("EMDY_VERSION");
+    expect(() => requestedVersion("1.2")).toThrow("EMDY_VERSION");
+  });
+});
+
+describe("staged version", () => {
+  it("writes the release version into the packaged app instead of package.json's", async () => {
+    const appDir = join(root, APP_DIR);
+    await mkdir(join(appDir, "renderer"), { recursive: true });
+    for (const file of ["main.mjs", "preload.cjs", join("renderer", "index.html")])
+      await writeFile(join(appDir, file), "");
+    await writeFile(join(root, "package.json"), JSON.stringify({ version: "0.0.0" }));
+    await stageApp(root, "1.2.3");
+    expect(JSON.parse(await readFile(join(appDir, "package.json"), "utf8"))).toMatchObject({
+      version: "1.2.3",
+    });
+  });
+});
 
 describe("appManifest", () => {
   it("names the app and points Electron at the bundled main process", () => {

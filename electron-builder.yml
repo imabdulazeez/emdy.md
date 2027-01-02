@@ -48,6 +48,7 @@ win:
       name: emdy.markdown
       description: Markdown document
 nsis:
+  artifactName: ${productName}-Setup-${version}.${ext}
   oneClick: false
   allowToChangeInstallationDirectory: true
 linux:

@@ -160,7 +160,9 @@ vp run package:win     # NSIS installer
 vp run package:linux   # AppImage, tar.gz, and deb
 ```
 
-`vp run package:desktop` builds for the current platform. Installers land in `out/desktop/release`. The app is unsigned: the mac build is signed ad hoc, with hardened runtime and notarization off, because both need an Apple Developer ID. Pushing a `v*` tag runs `.github/workflows/desktop-builds.yml`, which builds each platform on its own runner and uploads the installers as artifacts.
+`vp run package:desktop` builds for the current platform. Installers land in `out/desktop/release`. The app is unsigned: the mac build is signed ad hoc, with hardened runtime and notarization off, because both need an Apple Developer ID.
+
+To cut a release, open **Actions › Desktop builds › Run workflow** on GitHub and choose `patch`, `minor`, or `major`. The workflow bumps the latest released version, builds each platform on its own runner, and attaches the installers to a draft release. Review the draft and publish it; GitHub creates the version's tag then. Choosing `test build` only uploads the installers to the run, for three days. The `version` in `package.json` is a placeholder for local and test builds, so never edit it for a release.
 
 ## 🤝 Contributing
 
