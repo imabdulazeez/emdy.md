@@ -65,7 +65,7 @@ The desktop app is the same editor in an Electron window. Instead of browser sto
 
 You can also open Markdown files (`.md` and `.markdown`) that live somewhere else: with **File › Open…**, by dropping them on the window, or through your system's "Open with". They are edited in place, never copied into your documents folder, and appear in the sidebar under **Other folders**, where **Close** removes them from the list without touching the file.
 
-The app is unsigned. The macOS build is signed ad hoc only, so macOS and Windows may warn you the first time you open it.
+macOS releases are signed and notarized by Apple. The Windows installer is unsigned, so Windows may warn you the first time you open it.
 
 ### Installing on Linux
 
@@ -160,9 +160,21 @@ vp run package:win     # NSIS installer
 vp run package:linux   # AppImage, tar.gz, and deb
 ```
 
-`vp run package:desktop` builds for the current platform. Installers land in `out/desktop/release`. The app is unsigned: the mac build is signed ad hoc, with hardened runtime and notarization off, because both need an Apple Developer ID.
+`vp run package:desktop` builds for the current platform. Installers land in `out/desktop/release`. These local builds are not signed for distribution: the mac build is signed ad hoc, with hardened runtime and notarization off, because both need an Apple Developer ID.
 
 To cut a release, open **Actions › Desktop builds › Run workflow** on GitHub and choose `patch`, `minor`, or `major`. The workflow bumps the latest released version, builds each platform on its own runner, and attaches the installers to a draft release. Review the draft and publish it; GitHub creates the version's tag then. Choosing `test build` only uploads the installers to the run, for three days. The `version` in `package.json` is a placeholder for local and test builds, so never edit it for a release.
+
+#### Signing macOS releases
+
+A release signs and notarizes the mac apps with `electron-builder.signed.yml`, and stops before building if one of these repository secrets is missing. Test builds need none of them.
+
+| Secret                     | Value                                                        |
+| -------------------------- | ------------------------------------------------------------ |
+| `MAC_CERTIFICATE`          | The Developer ID Application certificate, a base64 `.p12`    |
+| `MAC_CERTIFICATE_PASSWORD` | The password the `.p12` was exported with                    |
+| `APPLE_API_KEY_P8`         | The contents of an App Store Connect team API key (`.p8`)    |
+| `APPLE_API_KEY_ID`         | That key's ID                                                |
+| `APPLE_API_ISSUER`         | The issuer ID shown above the team keys in App Store Connect |
 
 ## 🤝 Contributing
 

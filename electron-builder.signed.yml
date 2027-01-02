@@ -1,0 +1,13 @@
+# Signed and notarized macOS releases. Everything else builds ad hoc from
+# electron-builder.yml, which this extends, and needs no Apple credentials.
+extends: electron-builder.yml
+# Fail rather than ship an unsigned app when the certificate is missing.
+forceCodeSigning: true
+mac:
+  # Replaces the ad hoc "-": empty picks the Developer ID Application
+  # certificate given in CSC_LINK.
+  identity: ""
+  hardenedRuntime: true
+  notarize: true
+  entitlements: desktop/resources/entitlements.signed.plist
+  entitlementsInherit: desktop/resources/entitlements.signed.plist

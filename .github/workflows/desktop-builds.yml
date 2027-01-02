@@ -34,6 +34,24 @@ jobs:
           echo "::error::Releases are cut from main. Choose main, or run a test build."
           exit 1
 
+      - name: Require the Apple signing secrets
+        if: inputs.release != 'test build'
+        env:
+          MAC_CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
+          MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          missing=()
+          for name in MAC_CERTIFICATE MAC_CERTIFICATE_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            if [ -z "${!name}" ]; then missing+=("$name"); fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::A release needs these repository secrets: ${missing[*]}. See \"Signing macOS releases\" in README.md."
+            exit 1
+          fi
+
       - uses: actions/checkout@v6
 
       - uses: actions/setup-node@v6
@@ -59,7 +77,8 @@ jobs:
     name: macOS (DMG and zip)
     needs: version
     runs-on: macos-latest
-    timeout-minutes: 40
+    # Apple's notary service can be slow, above all for a team's first app.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v6
 
@@ -89,14 +108,52 @@ jobs:
         env:
           EMDY_VERSION: ${{ needs.version.outputs.version }}
 
-      - name: Package for Apple silicon and Intel
+      - name: Package for Apple silicon and Intel (ad hoc)
+        if: needs.version.outputs.version == ''
         run: pnpm exec electron-builder --mac --arm64 --x64
+
+      - name: Package for Apple silicon and Intel (signed and notarized)
+        if: needs.version.outputs.version != ''
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERTIFICATE }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          export APPLE_API_KEY="$RUNNER_TEMP/notary-key.p8"
+          trap 'rm -f "$APPLE_API_KEY"' EXIT
+          (umask 077 && printf '%s\n' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY")
+          pnpm exec electron-builder --mac --arm64 --x64 --config electron-builder.signed.yml
 
       - name: Verify the app signatures
         run: |
           for app in out/desktop/release/mac*/emdy.app; do
             codesign --verify --deep --strict --verbose=2 "$app"
           done
+
+      - name: Verify Apple's approval
+        if: needs.version.outputs.version != ''
+        run: |
+          for app in out/desktop/release/mac*/emdy.app; do
+            xcrun stapler validate "$app"
+            spctl --assess --type execute --verbose=2 "$app"
+          done
+
+      # The renderer creates the documents folder when it opens the library, so
+      # the folder proves the packaged app starts under its signature and runs.
+      - name: Launch the packaged app
+        run: |
+          out/desktop/release/mac-arm64/emdy.app/Contents/MacOS/emdy &
+          app=$!
+          for _ in $(seq 60); do
+            kill -0 "$app" || { echo "::error::The packaged app quit at launch."; exit 1; }
+            if [ -d "$HOME/Documents/emdy" ]; then kill "$app"; exit 0; fi
+            sleep 1
+          done
+          kill "$app"
+          echo "::error::The packaged app did not open its library within a minute."
+          exit 1
 
       - uses: actions/upload-artifact@v6
         with:
